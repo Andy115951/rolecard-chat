@@ -74,7 +74,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -141,11 +143,10 @@ import app.nicecard.tavern.ui.PausedReplyRoundLabels
 import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.ui.ChatHeaderActions
 import app.nicecard.tavern.ui.ChatImportShortcut
-import app.nicecard.tavern.ui.ChatHeaderIdentity
+import app.nicecard.tavern.ui.MobileChatIdentity
 import app.nicecard.tavern.ui.ConversationSearchBar
 import app.nicecard.tavern.ui.TavernShapes
 import app.nicecard.tavern.ui.tavernColorScheme
-import app.nicecard.tavern.ui.ChatHeaderBranchPicker
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.BackgroundReplyButton
 import app.nicecard.tavern.ui.CompactChatHeight
@@ -221,10 +222,8 @@ import app.nicecard.tavern.ui.ChatSearchNavigation
 import app.nicecard.tavern.ui.ChatSearchNavigationLabels
 import app.nicecard.tavern.ui.ReadingLocationActions
 import app.nicecard.tavern.ui.ReadingPositionAction
-import app.nicecard.tavern.ui.ReadingSettingsHost
 import app.nicecard.tavern.ui.LocalTavernReduceMotion
 import app.nicecard.tavern.ui.screenEntrance
-import app.nicecard.tavern.ui.ReadingSettingsLabels
 import app.nicecard.tavern.ui.captureReadingPosition
 import app.nicecard.tavern.ui.keepReadingAfterDeletingMessages
 import app.nicecard.tavern.ui.RegisterChatFindShortcut
@@ -376,37 +375,18 @@ class MainActivity : ComponentActivity() {
             )
             val state by display.screen
             MaterialTheme(colorScheme = tavernColorScheme(), shapes = TavernShapes) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Column(
-                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-                            ReadingSettingsHost(
-                                initial = reading,
-                                labels = ReadingSettingsLabels(
-                                    title = stringResource(R.string.reading_settings),
-                                    size = stringResource(R.string.reading_message_size),
-                                    defaultSize = stringResource(R.string.reading_default),
-                                    large = stringResource(R.string.reading_large),
-                                    extraLarge = stringResource(R.string.reading_extra_large),
-                                    spacing = stringResource(R.string.reading_spacing),
-                                    standard = stringResource(R.string.reading_standard),
-                                    roomy = stringResource(R.string.reading_roomy),
-                                    preview = stringResource(R.string.reading_preview),
-                                    sample = stringResource(R.string.reading_sample),
-                                    save = stringResource(R.string.reading_save),
-                                    cancel = stringResource(R.string.cancel),
-                                    saveError = stringResource(R.string.reading_save_error),
-                                ),
-                                save = { preferences ->
-                                    withContext(Dispatchers.IO) {
-                                        check(readingStore.edit().putString("preferences", preferences.encode()).commit())
-                                    }
-                                },
-                            ) {
+                MobileReadingSettings(reading, readingStore) { appearance ->
+                    val inChat = state.active != null && !state.showConnection && !state.restoringOpenChat
+                    val background = if (inChat) mobileReaderColors(appearance).background else MaterialTheme.colorScheme.background
+                    ReaderSystemBars(window, background)
+                    Surface(color = background) {
+                        Column(
+                            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
                                 CompositionLocalProvider(LocalTavernReduceMotion provides rememberAndroidReduceMotion()) {
-                                    Tavern(state, display.replyText, tavern, findShortcut, pendingSharedDocument) {
+                                    Tavern(state, display.replyText, tavern, findShortcut, pendingSharedDocument, appearance) {
                                         pendingSharedDocument = null
                                     }
                                 }
@@ -507,6 +487,7 @@ private fun Tavern(
     tavern: TavernViewModel,
     findShortcut: ChatFindShortcut,
     pendingShared: SharedDocument?,
+    appearance: ReaderAppearance,
     consumeShared: () -> Unit,
 ) {
     val cardTypes = remember { characterCardMimeTypes() }
@@ -797,37 +778,39 @@ private fun Tavern(
             when {
                 state.restoringOpenChat -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.showConnection -> ConnectionScreen(state, tavern)
-                active != null -> ConversationScreen(
-                    state,
-                    active,
-                    tavern,
-                    replyText = replyText,
-                    findShortcut = findShortcut,
-                    copy = copyMessage,
-                    importHistory = { pickHistory(active.conversation.id) },
-                    chooseContinuationCard = {
-                        continuationSourceId = active.conversation.id
-                        continuationPicker.launch(cardTypes)
-                    },
-                    chooseReplyCharacter = {
-                        replyCharacterSourceId = active.conversation.id
-                        replyCharacterPicker.launch(cardTypes)
-                    },
-                    selectWorldInfo = { merge ->
-                        worldChatId = active.conversation.id
-                        mergeWorldFile = merge
-                        worldPicker.launch(arrayOf("*/*"))
-                    },
-                    exportWorldInfo = { attachedName ->
-                        worldExportId = active.conversation.id
-                        worldExportAttachment = attachedName
-                        worldExporter.launch("nicecard-world-info.json")
-                    },
-                    saveImage = { image ->
-                        tavern.prepareChatImageExport(image) { imageExporter.launch("nicecard-image.jpg") } != null
-                    },
-                    export = { format, options, includeDraft -> export(active.conversation, format, options, includeDraft) },
-                )
+                active != null -> MobileReaderTheme(appearance) {
+                    ConversationScreen(
+                        state,
+                        active,
+                        tavern,
+                        replyText = replyText,
+                        findShortcut = findShortcut,
+                        copy = copyMessage,
+                        importHistory = { pickHistory(active.conversation.id) },
+                        chooseContinuationCard = {
+                            continuationSourceId = active.conversation.id
+                            continuationPicker.launch(cardTypes)
+                        },
+                        chooseReplyCharacter = {
+                            replyCharacterSourceId = active.conversation.id
+                            replyCharacterPicker.launch(cardTypes)
+                        },
+                        selectWorldInfo = { merge ->
+                            worldChatId = active.conversation.id
+                            mergeWorldFile = merge
+                            worldPicker.launch(arrayOf("*/*"))
+                        },
+                        exportWorldInfo = { attachedName ->
+                            worldExportId = active.conversation.id
+                            worldExportAttachment = attachedName
+                            worldExporter.launch("nicecard-world-info.json")
+                        },
+                        saveImage = { image ->
+                            tavern.prepareChatImageExport(image) { imageExporter.launch("nicecard-image.jpg") } != null
+                        },
+                        export = { format, options, includeDraft -> export(active.conversation, format, options, includeDraft) },
+                    )
+                }
                 else -> HomeScreen(
                     state,
                     archivedOnly,
@@ -2528,6 +2511,8 @@ private fun ConversationHeader(
     title: String,
     assistant: String,
     compactHeight: Boolean,
+    portrait: ImageBitmap?,
+    settingsOpen: MutableState<Boolean>,
     canFindMessages: Boolean,
     openBranches: (() -> Unit)?,
     branchReturn: ConversationMenuAction?,
@@ -2537,37 +2522,36 @@ private fun ConversationHeader(
 ) {
     val focus = LocalFocusManager.current
     val interactive = state.canModifyChats
+    val width = LocalConfiguration.current.screenWidthDp
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = if (compactHeight) 48.dp else 64.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         TavernIconButton(TavernSymbol.Back, stringResource(R.string.back), tavern::home, state.canSwitchChats)
-        if (!chat.conversation.isPlain) Avatar(assistant, tavern.cardFile(chat.conversation))
-        ChatHeaderIdentity(
-            title = title,
-            titleStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
-            compactHeight = compactHeight,
-            modifier = Modifier.weight(1f),
-            branchPicker = openBranches?.let {
-                ChatHeaderBranchPicker(stringResource(R.string.story_branches), state.canSwitchChats, it)
-            },
-        ) { pickerModifier ->
-            key(chat.conversation.id) {
-                ChatModelPicker(
-                    profiles = state.profiles,
-                    modelOverride = state.modelOverride,
-                    labels = chatModelLabels(),
-                    searchLabels = savedModelSearchLabels(),
-                    enabled = interactive,
-                    connectionName = { connectionName(it) },
-                    select = tavern::selectChatModel,
-                    selectDefault = tavern::selectDefaultModel,
-                    openSettings = tavern::showConnection,
-                    openChatSettings = { focus.clearFocus(); tavern.showChatConnection() },
-                    modifier = pickerModifier,
-                )
-            }
+        if (!chat.conversation.isPlain && !compactHeight && width >= if (openBranches == null) 340 else 388) {
+            CharacterAvatar(assistant, portrait, 36.dp)
+        }
+        key(chat.conversation.id) {
+            ChatModelPicker(
+                profiles = state.profiles,
+                modelOverride = state.modelOverride,
+                labels = chatModelLabels(),
+                searchLabels = savedModelSearchLabels(),
+                enabled = interactive,
+                connectionName = { connectionName(it) },
+                select = tavern::selectChatModel,
+                selectDefault = tavern::selectDefaultModel,
+                openSettings = { focus.clearFocus(); tavern.showConnection() },
+                openChatSettings = { focus.clearFocus(); tavern.showChatConnection() },
+                modifier = Modifier.weight(1f),
+                identity = MobileChatIdentity(
+                    title, stringResource(R.string.reader_chat_model),
+                    stringResource(R.string.reader_model_scope, title), mobileChatSheet,
+                ),
+            )
+        }
+        if (openBranches != null) {
+            TavernIconButton(TavernSymbol.Layers, stringResource(R.string.story_branches), openBranches, state.canSwitchChats)
         }
         key(chat.conversation.id) {
             ChatHeaderActions(
@@ -2603,7 +2587,9 @@ private fun ConversationHeader(
                 archived = chat.conversation.isArchived,
                 label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
                 onSelect = onSelect,
-                settingsSheet = { title, back, dismiss, content -> ChatSettingsBottomSheet(title, back, dismiss, content) },
+                settingsSheet = mobileChatSheet,
+                summary = chatSettingsSummary(chat, state.nextSpeaker?.chatName ?: assistant),
+                expandedState = settingsOpen,
             )
         }
     }
@@ -2815,6 +2801,8 @@ private fun ConversationScreen(
     }
     var showCardDetails by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    val settingsOpen = rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var worldFromSettings by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoAttachment by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
     var worldInfoEntryId by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
@@ -2902,7 +2890,8 @@ private fun ConversationScreen(
         compareBranchId = null
         showBranches = true
     }
-    fun openWorldInfo(bookName: String? = null, entry: LoreTrialEditTarget? = null) {
+    fun openWorldInfo(bookName: String? = null, entry: LoreTrialEditTarget? = null, fromSettings: Boolean = false) {
+        worldFromSettings = fromSettings
         focus.clearFocus()
         val bookEntry = entry as? LoreTrialEditTarget.Book
         worldInfoAttachment = bookEntry?.attachedName ?: bookName
@@ -3173,6 +3162,8 @@ private fun ConversationScreen(
             title = title,
             assistant = assistant,
             compactHeight = compactHeight,
+            portrait = messagePortrait,
+            settingsOpen = settingsOpen,
             canFindMessages = canFindMessages,
             openBranches = if (branches.isNotEmpty()) ::openStoryBranches else null,
             branchReturn = branchReturn,
@@ -3206,7 +3197,7 @@ private fun ConversationScreen(
                     ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                     ChatOption.SaveOpeningTemplate -> { focus.clearFocus(); savingTemplate = true }
                     ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
-                    ChatOption.WorldInfo -> openWorldInfo()
+                    ChatOption.WorldInfo -> openWorldInfo(fromSettings = true)
                     ChatOption.ExportBackup -> export(ChatExportFormat.Backup, options, includeDraft)
                     ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern, options, false)
                     ChatOption.ExportSillyTavernGroup -> export(ChatExportFormat.SillyTavernGroup, options, false)
@@ -3283,14 +3274,16 @@ private fun ConversationScreen(
             beforeJumpToLatest = {
                 if (generating && rememberLookupOrigin() != null) browsingReadingLocations = true
             },
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Top),
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (configuration.screenWidthDp < 340) 12.dp else 18.dp),
         ) {
             if (generating) {
                 item(key = StreamingReplyKey) {
                     StreamingReply(
                         replyText,
                         speaker = state.replyingSpeaker ?: assistant,
+                        showAvatar = chat.card != null || state.replyingSpeaker != null,
+                        portrait = messagePortrait.takeIf { (state.replyingSpeaker ?: assistant) == assistant },
                         pendingLabel = stringResource(if (state.thinking) R.string.model_thinking else R.string.waiting_reply),
                         labels = messageLabels,
                     )
@@ -3311,9 +3304,14 @@ private fun ConversationScreen(
                         message.content,
                         own,
                         labels = messageLabels,
-                        showAvatar = !own && (chat.card != null || message.replyCharacterId != null),
+                        showAvatar = !own && (chat.card != null || message.replyCharacterId != null || message.speakerName != null),
+                        showOwnSpeaker = own && message.speakerName != null && speaker != user,
+                        separateSpeaker = !own && chat.messages.getOrNull(index - 1)?.let {
+                            it.role == "assistant" && (it.speakerName ?: assistant) != speaker
+                        } == true,
                         portrait = messagePortrait.takeIf { speaker == assistant && message.replyCharacterId == null },
                         chapterTitle = message.chapter?.title,
+                        showChapter = chapters.size > 1 || activeSearch.isNotEmpty(),
                         openChapter = message.chapter?.let { { openChapterDirectory(index, expandChapter = true) } },
                         editChapter = if (interactive) ({
                             focus.clearFocus()
@@ -3355,8 +3353,8 @@ private fun ConversationScreen(
                         replyVersions = if (interactive && hasReplyVersions) ({
                             openReplyVersions(message.id)
                         }) else null,
-                        replyVersionPosition = if (hasReplyVersions && !isLatestReply) {
-                            stringResource(R.string.reply_position, selectedReply + 1, replies.size)
+                        replyVersionPosition = if (hasReplyVersions) {
+                            stringResource(R.string.reader_version, selectedReply + 1, replies.size)
                         } else null,
                         continueReply = if (interactive && latestReply?.id == message.id && ChatPreviewAction.Continue in previewActions) ({
                             focus.clearFocus()
@@ -3408,8 +3406,8 @@ private fun ConversationScreen(
                             selected = selectedReply,
                             count = replies.size,
                             labels = LatestReplyActionsLabels(
-                                continueReply = stringResource(R.string.continue_reply),
-                                regenerate = stringResource(R.string.regenerate),
+                                continueReply = stringResource(R.string.reader_extend),
+                                regenerate = stringResource(R.string.reader_regenerate),
                                 previous = stringResource(R.string.previous_reply_short),
                                 next = stringResource(R.string.next_reply_short),
                                 versions = stringResource(R.string.reply_versions),
@@ -3432,16 +3430,16 @@ private fun ConversationScreen(
             }
             if (chat.messages.isEmpty() && !generating) {
                 item {
-                    Text(
-                        stringResource(R.string.first_message_hint),
-                        Modifier.padding(vertical = 16.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Box(Modifier.fillParentMaxHeight(0.87f)) {
+                        MobileEmptyChat(
+                            interactive,
+                            if (chat.conversation.isPlain) ({ focus.clearFocus(); selectReplyCharacter = true }) else null,
+                        )
+                    }
                 }
             }
-            item { Box(Modifier.size(4.dp)) }
+            item { Box(Modifier.size(2.dp)) }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (replyContinuationStatus != null) ReplyContinuationBar(
             message = stringResource(replyContinuationStatus),
             continueLabel = stringResource(R.string.continue_reply),
@@ -3603,7 +3601,8 @@ private fun ConversationScreen(
                 generating = generating,
                 working = state.working,
                 actionsEnabled = !state.writingBackup && !state.addingDraftImagesHere && (!state.streaming || generating),
-                fieldLabel = stringResource(R.string.message_label),
+                outlinedCard = true,
+                fieldLabel = stringResource(R.string.reader_chat_hint),
                 lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
                 actionLabel = stringResource(if (generating) R.string.stop else R.string.send),
                 onAction = { if (generating) tavern.stop() else tavern.send(SendAction.Send) },
@@ -4406,56 +4405,15 @@ private fun ConversationScreen(
             },
         ),
     )
-    if (worldInfoOpen) WorldInfoDialog(
-        initialAttachment = worldInfoAttachment,
-        initialEntry = worldInfoEntryId?.let { LoreTrialEditTarget.Book(worldInfoAttachment, it) }
-            ?: worldInfoEmbeddedIndex?.let { LoreTrialEditTarget.Embedded(it) },
-        trial = worldBookTrialControls(
-            line = worldTrialLine,
-            changeLine = { worldTrialLine = it },
-            run = { line, edit -> tavern.worldBookTrial(state, line, edit) },
-        ).copy(chatDraft = if (state.hasDraft) {
-            if (state.needsSpeakerChoice(ChatPreviewAction.Send)) WorldBookDraftTrial(
-                run = null, unavailableReason = stringResource(R.string.ambiguous_speaker_mention),
-            ) else WorldBookDraftTrial(run = { edit -> tavern.worldBookTrial(state, null, edit) })
-        } else null),
-        primaryWorld = chat.worldInfo,
-        labels = worldInfoLabels(),
-        saving = state.working,
-        error = state.error?.takeIf { it == R.string.error_world_info_save }?.let { stringResource(it) },
-        selectFile = { merge -> worldInfoOpen = false; selectWorldInfo(merge) },
-        exportFile = { attachedName -> worldInfoOpen = false; exportWorldInfo(attachedName) },
-        saveEntry = tavern::saveWorldInfoEntry,
-        saveSettings = tavern::saveWorldInfoSettings,
-        setEntriesEnabled = tavern::setWorldInfoEntriesEnabled,
-        removeEntry = tavern::removeWorldInfoEntry,
-        loadSources = { tavern.worldInfoSources(chat.conversation.id) },
-        copyWorldInfo = tavern::copyWorldInfo,
-        copyError = state.error?.takeIf { it == R.string.error_world_info_copy || it == R.string.error_world_info_merge }
-            ?.let { stringResource(it) },
-        savedBooks = SavedWorldBookControls(
-            load = tavern::loadSavedWorldBooks,
-            edit = tavern::editSavedWorldBook,
-            trial = { line, change, run -> worldBookTrialControls(line, change, run) },
-            save = tavern::saveWorldBook,
-            remove = { book, done -> tavern.removeWorldBook(book, done) },
-            setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
-            apply = tavern::applyWorldBook,
-            attach = tavern::attachWorldBook,
-            attachMultiple = tavern::attachWorldBooks,
-            error = state.error?.takeIf { it == R.string.error_saved_world_books || it == R.string.error_world_info_merge }
-                ?.let { stringResource(it) },
-        ),
-        attachedBooks = chat.additionalWorldBooks,
-        detachBook = tavern::detachWorldBook,
+    if (worldInfoOpen) ConversationWorldBook(
+        chat, state, tavern, worldInfoAttachment, worldInfoEntryId, worldInfoEmbeddedIndex, worldTrialLine,
+        changeLine = { worldTrialLine = it },
+        selectWorldInfo = { merge -> worldInfoOpen = false; selectWorldInfo(merge) },
+        exportWorldInfo = { name -> worldInfoOpen = false; exportWorldInfo(name) },
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
-        close = { worldInfoOpen = false },
-        embedded = chat.card?.let { card ->
-            EmbeddedWorldInfoControls(
-                card = card,
-                error = state.error?.takeIf { it == R.string.error_embedded_world_info_save }?.let { stringResource(it) },
-                edit = tavern::editEmbeddedLore,
-            )
+        close = {
+            worldInfoOpen = false
+            if (worldFromSettings) settingsOpen.value = true
         },
     )
     if (savingTemplate) SaveOpeningTemplateDialog(
@@ -4587,59 +4545,8 @@ private fun ConversationScreen(
         onDismiss = { confirmingDeletion = false },
         onRemove = { confirmingDeletion = false; tavern.deleteArchivedChat(chat.conversation.id) },
     )
-    chat.messages.firstOrNull { it.id == branchingMessageId }?.let { message ->
-        val replies = chat.replyVariants[message.id].orEmpty()
-        if (replies.size > 1 && replies.any { it.content == message.content }) {
-            val context = LocalContext.current
-            val earlier = chat.lastAssistantMessage?.id != message.id
-            val close = { branchingMessageId = null }
-            val action = when {
-                !managingReplyVersions -> R.string.create_reply_branch
-                earlier -> R.string.use_earlier_reply_version
-                else -> R.string.use_reply_version
-            }
-            ReplyVersionsDialog(
-                replies = replies,
-                current = message.content,
-                labels = ReplyVersionsLabels(
-                    title = stringResource(if (managingReplyVersions) R.string.reply_versions else R.string.choose_branch_reply),
-                    current = stringResource(R.string.current_reply_version),
-                    previous = stringResource(R.string.previous_reply_short),
-                    next = stringResource(R.string.next_reply_short),
-                    position = { selected, count -> context.getString(R.string.reply_position, selected, count) },
-                    chooseVersion = stringResource(R.string.choose_reply_version),
-                    compare = stringResource(R.string.compare_current_reply),
-                    fullReply = stringResource(R.string.show_full_reply_version),
-                    firstDifference = stringResource(R.string.first_reply_difference),
-                    previewed = stringResource(R.string.previewed_reply_version),
-                    missingText = stringResource(R.string.story_compare_missing_text),
-                    action = stringResource(action),
-                    close = stringResource(if (managingReplyVersions) R.string.preview_close else R.string.cancel),
-                ),
-                busy = state.working,
-                error = state.error?.takeIf {
-                    it == R.string.error_branch_chat || it == R.string.error_delete_reply_version || it == R.string.error_storage
-                }?.let { stringResource(it) },
-                allowCurrent = !managingReplyVersions,
-                close = close,
-                choose = {
-                    if (managingReplyVersions) tavern.chooseReplyVersion(message.id, it, allowEarlier = earlier, onSaved = close)
-                    else tavern.branchFromMessage(message.id, it)
-                },
-                branchAction = if (managingReplyVersions) MessageTextAction(stringResource(R.string.create_reply_branch)) {
-                    tavern.branchFromMessage(message.id, it)
-                } else null,
-                deleteLabels = if (managingReplyVersions) ReplyVersionDeleteLabels(
-                    action = stringResource(R.string.delete_reply_version),
-                    confirm = stringResource(R.string.confirm_delete_reply_version),
-                    message = stringResource(R.string.delete_reply_version_explanation),
-                    cancel = stringResource(R.string.cancel),
-                ) else null,
-                delete = if (managingReplyVersions) ({ content ->
-                    tavern.deleteReplyVersion(message.id, content) { if (replies.size == 2) close() }
-                }) else null,
-            )
-        }
+    branchingMessageId?.let { id ->
+        ConversationReplyVersions(chat, state, tavern, id, managingReplyVersions) { branchingMessageId = null }
     }
     chat.messages.firstOrNull { it.id == editingId }?.let { message ->
         val own = message.role == "user"
@@ -4706,6 +4613,145 @@ private fun ConversationScreen(
                 editImagePicker?.launch(arrayOf("image/jpeg", "image/png"))
             },
         )
+    }
+}
+
+@Composable
+private fun ConversationWorldBook(
+    chat: ActiveChat,
+    state: TavernState,
+    tavern: TavernViewModel,
+    worldInfoAttachment: String?,
+    worldInfoEntryId: String?,
+    worldInfoEmbeddedIndex: Int?,
+    worldTrialLine: String,
+    changeLine: (String) -> Unit,
+    selectWorldInfo: (Boolean) -> Unit,
+    exportWorldInfo: (String?) -> Unit,
+    remove: () -> Unit,
+    close: () -> Unit,
+) {
+    WorldInfoDialog(
+        initialAttachment = worldInfoAttachment,
+        initialEntry = worldInfoEntryId?.let { LoreTrialEditTarget.Book(worldInfoAttachment, it) }
+            ?: worldInfoEmbeddedIndex?.let { LoreTrialEditTarget.Embedded(it) },
+        trial = worldBookTrialControls(
+            line = worldTrialLine,
+            changeLine = changeLine,
+            run = { line, edit -> tavern.worldBookTrial(state, line, edit) },
+        ).copy(chatDraft = if (state.hasDraft) {
+            if (state.needsSpeakerChoice(ChatPreviewAction.Send)) WorldBookDraftTrial(
+                run = null, unavailableReason = stringResource(R.string.ambiguous_speaker_mention),
+            ) else WorldBookDraftTrial(run = { edit -> tavern.worldBookTrial(state, null, edit) })
+        } else null),
+        primaryWorld = chat.worldInfo,
+        labels = worldInfoLabels(),
+        saving = state.working,
+        error = state.error?.takeIf { it == R.string.error_world_info_save }?.let { stringResource(it) },
+        selectFile = selectWorldInfo,
+        exportFile = exportWorldInfo,
+        saveEntry = tavern::saveWorldInfoEntry,
+        saveSettings = tavern::saveWorldInfoSettings,
+        setEntriesEnabled = tavern::setWorldInfoEntriesEnabled,
+        removeEntry = tavern::removeWorldInfoEntry,
+        loadSources = { tavern.worldInfoSources(chat.conversation.id) },
+        copyWorldInfo = tavern::copyWorldInfo,
+        copyError = state.error?.takeIf { it == R.string.error_world_info_copy || it == R.string.error_world_info_merge }
+            ?.let { stringResource(it) },
+        savedBooks = SavedWorldBookControls(
+            load = tavern::loadSavedWorldBooks,
+            edit = tavern::editSavedWorldBook,
+            trial = { line, change, run -> worldBookTrialControls(line, change, run) },
+            save = tavern::saveWorldBook,
+            remove = { book, done -> tavern.removeWorldBook(book, done) },
+            setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
+            apply = tavern::applyWorldBook,
+            attach = tavern::attachWorldBook,
+            attachMultiple = tavern::attachWorldBooks,
+            error = state.error?.takeIf { it == R.string.error_saved_world_books || it == R.string.error_world_info_merge }
+                ?.let { stringResource(it) },
+        ),
+        attachedBooks = chat.additionalWorldBooks,
+        detachBook = tavern::detachWorldBook,
+        remove = remove,
+        close = close,
+        embedded = chat.card?.let { card ->
+            EmbeddedWorldInfoControls(
+                card = card,
+                error = state.error?.takeIf { it == R.string.error_embedded_world_info_save }?.let { stringResource(it) },
+                edit = tavern::editEmbeddedLore,
+            )
+        },
+    )
+}
+
+@Composable
+private fun ConversationReplyVersions(
+    chat: ActiveChat,
+    state: TavernState,
+    tavern: TavernViewModel,
+    branchingMessageId: Long,
+    managingReplyVersions: Boolean,
+    close: () -> Unit,
+) {
+    chat.messages.firstOrNull { it.id == branchingMessageId }?.let { message ->
+        val replies = chat.replyVariants[message.id].orEmpty()
+        if (replies.size > 1 && replies.any { it.content == message.content }) {
+            val context = LocalContext.current
+            val earlier = chat.lastAssistantMessage?.id != message.id
+            val action = when {
+                !managingReplyVersions -> R.string.create_reply_branch
+                earlier -> R.string.use_earlier_reply_version
+                else -> R.string.use_reply_version
+            }
+            var details by rememberSaveable(message.id) { mutableStateOf<Boolean?>(null) }
+            val error = state.error?.takeIf {
+                it == R.string.error_branch_chat || it == R.string.error_delete_reply_version || it == R.string.error_storage
+            }?.let { stringResource(it) }
+            val choose: (String) -> Unit = {
+                if (managingReplyVersions) tavern.chooseReplyVersion(message.id, it, allowEarlier = earlier, onSaved = close)
+                else tavern.branchFromMessage(message.id, it)
+            }
+            if (managingReplyVersions && details == null) {
+                MobileReplyVersions(replies, message.content, state.working, error, close, choose) { details = it }
+            } else ReplyVersionsDialog(
+                replies = replies,
+                current = message.content,
+                labels = ReplyVersionsLabels(
+                    title = stringResource(if (managingReplyVersions) R.string.reply_versions else R.string.choose_branch_reply),
+                    current = stringResource(R.string.current_reply_version),
+                    previous = stringResource(R.string.previous_reply_short),
+                    next = stringResource(R.string.next_reply_short),
+                    position = { selected, count -> context.getString(R.string.reply_position, selected, count) },
+                    chooseVersion = stringResource(R.string.choose_reply_version),
+                    compare = stringResource(R.string.compare_current_reply),
+                    fullReply = stringResource(R.string.show_full_reply_version),
+                    firstDifference = stringResource(R.string.first_reply_difference),
+                    previewed = stringResource(R.string.previewed_reply_version),
+                    missingText = stringResource(R.string.story_compare_missing_text),
+                    action = stringResource(action),
+                    close = stringResource(if (managingReplyVersions) R.string.preview_close else R.string.cancel),
+                ),
+                busy = state.working,
+                error = error,
+                allowCurrent = !managingReplyVersions,
+                initialComparison = details == true,
+                close = { if (managingReplyVersions) details = null else close() },
+                choose = choose,
+                branchAction = if (managingReplyVersions) MessageTextAction(stringResource(R.string.create_reply_branch)) {
+                    tavern.branchFromMessage(message.id, it)
+                } else null,
+                deleteLabels = if (managingReplyVersions) ReplyVersionDeleteLabels(
+                    action = stringResource(R.string.delete_reply_version),
+                    confirm = stringResource(R.string.confirm_delete_reply_version),
+                    message = stringResource(R.string.delete_reply_version_explanation),
+                    cancel = stringResource(R.string.cancel),
+                ) else null,
+                delete = if (managingReplyVersions) ({ content ->
+                    tavern.deleteReplyVersion(message.id, content) { if (replies.size == 2) close() }
+                }) else null,
+            )
+        }
     }
 }
 
@@ -5016,6 +5062,7 @@ private fun worldBookTrialLabels(): WorldBookTrialLabels {
 }
 
 private fun LoreTrialExclusion.labelResource(): Int = when (this) {
+    LoreTrialExclusion.Disabled -> R.string.world_entry_disabled
     LoreTrialExclusion.NoKeyword -> R.string.world_trial_exclusion_no_keyword
     LoreTrialExclusion.Secondary -> R.string.world_trial_exclusion_secondary
     LoreTrialExclusion.MatcherUnavailable -> R.string.world_trial_exclusion_matcher_unavailable

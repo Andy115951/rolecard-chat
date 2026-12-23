@@ -34,6 +34,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -68,10 +69,14 @@ internal fun StreamingReply(
     speaker: String,
     pendingLabel: String,
     labels: MessageLabels,
+    showAvatar: Boolean = false,
+    portrait: ImageBitmap? = null,
 ) {
     val text = replyText.value
     if (text.isBlank()) PendingReply(pendingLabel)
-    else MessageBubble(speaker, text, own = false, labels = labels, streaming = true)
+    else MessageBubble(
+        speaker, text, own = false, labels = labels, streaming = true, showAvatar = showAvatar, portrait = portrait,
+    )
 }
 
 internal fun LazyListState.captureReadingPosition(messageCount: Int): ChatReadingPosition? {
@@ -207,6 +212,12 @@ internal fun ChatHistory(
             state.requestScrollToItem(0)
         }
     }
+    val mobile = LocalMobileSheet.current != null
+    val jump = jumpLabel?.takeIf { readingLocationActions == null && showJumpToLatest && state.canScrollBackward }
+    val jumpToLatest: () -> Unit = {
+        beforeJumpToLatest()
+        state.requestScrollToItem(0)
+    }
     Column(modifier) {
         if (readingLocationActions != null) {
             ReadingLocationBar(readingLocationActions, Modifier.fillMaxWidth().padding(bottom = 4.dp))
@@ -228,16 +239,12 @@ internal fun ChatHistory(
                     content()
                 }
             }
-            if (jumpLabel != null && readingLocationActions == null && showJumpToLatest && state.canScrollBackward) {
-                JumpToLatestButton(
-                    label = jumpLabel,
-                    jump = {
-                        beforeJumpToLatest()
-                        state.requestScrollToItem(0)
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
-                )
+            if (!mobile && jump != null) {
+                JumpToLatestButton(jump, jumpToLatest, Modifier.align(Alignment.BottomCenter).padding(8.dp))
             }
+        }
+        if (mobile && jump != null) {
+            JumpToLatestButton(jump, jumpToLatest, Modifier.align(Alignment.CenterHorizontally))
         }
     }
 }

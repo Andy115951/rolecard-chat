@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -331,7 +332,16 @@ internal fun CurrentChapterButton(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Text(
+        if (LocalMobileSheet.current != null) {
+            HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+            Text(
+                current?.second?.title ?: labels.chapters,
+                Modifier.weight(2.4f, fill = false).padding(horizontal = 12.dp).semantics { heading() },
+                maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.tertiary,
+                style = MaterialTheme.typography.labelLarge,
+            )
+            HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+        } else Text(
             current?.second?.let(labels.currentChapter) ?: labels.chapters,
             modifier = Modifier.fillMaxWidth(),
             maxLines = 1,

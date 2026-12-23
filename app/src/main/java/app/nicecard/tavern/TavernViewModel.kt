@@ -2829,10 +2829,11 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         val prompt = chat.prompt(primary, books, card)
         val history = chat.messages.map(Message::toTurn)
         val speaker = snapshot.replySnapshotFor(ChatPreviewAction.Send, line ?: snapshot.draft)?.card
-        return if (line != null) prompt.worldBookTrial(history, line, speaker) else {
+        val trial = if (line != null) prompt.worldBookTrial(history, line, speaker) else {
             require(snapshot.hasDraft && !snapshot.needsSpeakerChoice(ChatPreviewAction.Send))
             prompt.worldBookDraftTrial(history, snapshot.draft, snapshot.draftImages, speaker)
         }
+        return trial.withDisabledEntries(primary, books, speaker ?: card, guest = speaker != null)
     }
 
     suspend fun requestPreview(

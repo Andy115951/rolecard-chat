@@ -80,9 +80,11 @@ With a direct DeepSeek connection using `deepseek-flash` or `deepseek-v4-pro`, *
 
 To remove a configuration, choose it from **Saved models** in **Model connection**, then select **Remove saved model**. The API key is removed when you remove the final model at that address. If you remove the default, the confirmation shows which saved model will take its place.
 
-In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies.
+On Android, tap your message to edit, copy, branch or delete it. Touch and hold text to select it. Character replies have a separate message menu. An accent line marks the current search result and a label marks messages excluded from context.
 
-Select the version count beside the latest reply to preview saved alternatives. Use **Previous** or **Next** beside the count to switch directly. Earlier replies with saved alternatives show their version count beside the speaker. Open the count to preview alternatives, use one in the chat, or create a branch. In the preview, select the count again to choose a version by its excerpt. Choose **Delete this version** to remove an unused alternative while keeping the selected reply.
+**Extend this reply** asks the model to continue and keeps the original. **Regenerate** requests another answer. Tap **Version** beside a speaker to browse, compare or switch saved versions locally. **View full reply and options** also lets you branch from a version. On macOS, use the arrows beside the version count to switch directly. **Delete this version** removes an unused alternative while keeping the current reply.
+
+On Android, tap the gear to check world books, chat memory, your role and generation settings at a glance. Open **World info** and tap **Books** to change books. Search titles, keywords or text, or filter by status. Run a trial from the bottom bar to see matched keys and reasons for exclusions. Open an editable result to change its entry and return to the trial with the test line intact.
 
 While previewing an alternative, choose **Compare with current** to see the first text difference. Use **Show full reply** to return to the complete candidate. You can then use the candidate in this chat or create a branch where available.
 
@@ -355,6 +357,8 @@ Use **Speaking order** in **View setup** to pick or reorder the speakers for the
 To replace the whole template with a chat’s setup, open **Save as opening template → Update an existing template** from that chat. Select the template and confirm **Replace setup**.
 
 ### Reading settings
+
+On Android you can also choose the system, light or dark appearance for conversations and their tools.
 
 In a chat, open **Chat settings → Reading settings**. Preview three message text sizes and two line spacings, then choose **Save** to apply your choices to all chats on this device. They apply to sent messages and model replies, including Markdown and replies that are still streaming.
 

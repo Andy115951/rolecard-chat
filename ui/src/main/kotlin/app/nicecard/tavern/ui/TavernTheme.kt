@@ -6,6 +6,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
@@ -18,7 +19,10 @@ internal val TavernShapes = Shapes(
 )
 
 @Composable
-internal fun tavernColorScheme() = if (isSystemInDarkTheme()) TavernDarkColors else TavernLightColors
+internal fun tavernColorScheme(dark: Boolean = isSystemInDarkTheme()) = if (dark) TavernDarkColors else TavernLightColors
+
+// Only the phone conversation opts into the reading layout. Other surfaces keep their own density.
+internal val LocalMobileSheet = staticCompositionLocalOf<ChatSettingsSheet?> { null }
 
 private val TavernLightColors = lightColorScheme(
     primary = Color(0xFF663C4E),
