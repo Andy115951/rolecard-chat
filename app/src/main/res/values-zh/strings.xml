@@ -1,5 +1,8 @@
 <resources>
     <string name="app_name">罗卡</string>
+    <string name="about_app">关于罗卡</string>
+    <string name="app_version_name">版本号</string>
+    <string name="copy_version_info">复制版本信息</string>
     <string name="empty_title">聊点什么？</string>
     <string name="empty_hint">没有角色卡也可以直接聊天。</string>
     <string name="new_chat">开始聊天</string>

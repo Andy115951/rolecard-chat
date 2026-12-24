@@ -14,6 +14,12 @@
 
 登录 GitHub，打开一次主分支或手动触发的成功 **Verify previews** 构建，在 **Artifacts** 区域下载 Android 或 Mac 的 ZIP。解压后可找到安装包及安装说明。构建产物保留 14 天。 [查看构建记录](https://github.com/Andy115951/rolecard-chat/actions/workflows/verify-previews.yml) · [安装说明](PREVIEW-INSTALL.zh-CN.md)
 
+## 查看当前版本
+
+在会话列表顶部点「⋯ 更多会话操作」，选择「关于罗卡」。如果 Android 首页还没有会话，在「角色库」下方点「更多会话操作」即可。
+
+菜单里版本号后面的括号内是构建号，Android 上对应 `versionCode`。点「复制版本信息」只会复制应用名、平台、版本号和构建号。
+
 ## 第一个里程碑
 
 - 导入 PNG 或 JSON 格式的 V1、V2、V3 角色卡、旧版 Pygmalion JSON 角色卡，以及 V3 的 CHARX 文件，支持单聊开场白和关键词触发的世界书。SillyTavern 内嵌世界书支持条目自己的扫描深度、整词匹配、区分大小写、次关键词条件，以及递归触发限制。

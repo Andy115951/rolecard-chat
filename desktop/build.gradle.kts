@@ -23,15 +23,17 @@ dependencies {
 
 val desktopPackageName = "RoleCard Tavern"
 val niceCardBuild = providers.gradleProperty("niceCardBuild").get()
+val desktopVersion = "1.0.$niceCardBuild"
 
 compose.desktop {
     application {
         mainClass = "app.nicecard.tavern.desktop.DesktopAppKt"
+        jvmArgs += listOf("-Drolecard.version=$desktopVersion", "-Drolecard.build=$niceCardBuild")
         nativeDistributions {
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dmg)
             modules("jdk.crypto.ec", "jdk.unsupported")
             packageName = desktopPackageName
-            packageVersion = "1.0.$niceCardBuild"
+            packageVersion = desktopVersion
             macOS {
                 bundleID = "app.nicecard.tavern"
                 // The same mark as the Android launcher and website.

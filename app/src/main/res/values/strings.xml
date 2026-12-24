@@ -1,5 +1,8 @@
 <resources>
     <string name="app_name">RoleCard Tavern</string>
+    <string name="about_app">About RoleCard Tavern</string>
+    <string name="app_version_name">Version</string>
+    <string name="copy_version_info">Copy version info</string>
     <string name="empty_title">What’s on your mind?</string>
     <string name="empty_hint">You can chat without a character card.</string>
     <string name="new_chat">New chat</string>

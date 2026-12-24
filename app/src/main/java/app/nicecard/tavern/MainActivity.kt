@@ -285,6 +285,9 @@ import app.nicecard.tavern.ui.rememberChatMessageMatches
 import app.nicecard.tavern.ui.ConversationActionsMenu
 import app.nicecard.tavern.ui.ConversationMenuAction
 import app.nicecard.tavern.ui.ConversationOverflowMenu
+import app.nicecard.tavern.ui.AboutAction
+import app.nicecard.tavern.ui.AppVersion
+import app.nicecard.tavern.ui.VersionDetails
 import app.nicecard.tavern.ui.NewChatActions
 import app.nicecard.tavern.ui.ChatGroupFilter
 import app.nicecard.tavern.ui.ChatGroupLabels
@@ -818,6 +821,7 @@ private fun Tavern(
                     { showCreateCharacter = true },
                     pickCard = { picker.launch(cardTypes) },
                     pickHistory = { pickHistory() },
+                    copyVersion = copyMessage,
                     openRecentMigratedChats = ({ recentMigratedChatsOpen = true }).takeIf { recentMigratedChats.isNotEmpty() },
                     openLocalBackups = { localBackupsOpen = true },
                     exportLibrary = exportLibrary,
@@ -1461,6 +1465,7 @@ private fun HomeScreen(
     createCharacter: () -> Unit,
     pickCard: () -> Unit,
     pickHistory: () -> Unit,
+    copyVersion: (String) -> Unit,
     openRecentMigratedChats: (() -> Unit)?,
     openLocalBackups: () -> Unit,
     exportLibrary: (LibraryExportRequest) -> Unit,
@@ -1526,11 +1531,32 @@ private fun HomeScreen(
             add(ConversationMenuAction(stringResource(R.string.start_from_opening_template)) { templatesOpen = true })
         }
     }
+    var aboutOpen by rememberSaveable { mutableStateOf(false) }
+    val about = AboutAction(
+        stringResource(R.string.about_app),
+        AppVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString()),
+    ) { aboutOpen = true }
+    if (aboutOpen) {
+        ChatSettingsBottomSheet(about.title, back = null, dismiss = { aboutOpen = false }) { dismissThen ->
+            VersionDetails(about.version, stringResource(R.string.app_version_name), "versionCode")
+            Button(
+                modifier = Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 48.dp),
+                shape = MaterialTheme.shapes.medium,
+                onClick = {
+                    dismissThen {
+                        aboutOpen = false
+                        copyVersion("RoleCard Tavern · Android ${about.version.name} (versionCode ${about.version.build})")
+                    }
+                },
+            ) { Text(stringResource(R.string.copy_version_info)) }
+        }
+    }
     val moreActions: @Composable () -> Unit = {
         ConversationOverflowMenu(
             description = stringResource(R.string.conversation_list_actions),
             enabled = interactive,
             showLabel = emptyHome,
+            about = about,
             actions = buildList {
                 openRecentMigratedChats?.let {
                     add(ConversationMenuAction(stringResource(R.string.library_restored_chats), it))

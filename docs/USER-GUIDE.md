@@ -14,6 +14,12 @@ Public, signed Android preview APKs are listed on the release page when publishe
 
 Sign in to GitHub, open a successful main-branch or manually triggered **Verify previews** run, and download the Android or Mac ZIP under **Artifacts**. Extract the installer and read the included installation notes. Artifacts are kept for 14 days. [Verify previews runs](https://github.com/Andy115951/rolecard-chat/actions/workflows/verify-previews.yml) · [Installation notes](PREVIEW-INSTALL.md)
 
+## Check the installed version
+
+Open **More chat actions** (⋯) at the top of the chat list and choose **About RoleCard Tavern**. On an empty Android home screen, tap **More chat actions** below **Characters**.
+
+The menu shows the version with the build number in parentheses. On Android the build number is `versionCode`. **Copy version info** copies only the app name, platform, version, and build number.
+
 ## First milestone
 
 - Import V1, V2, and V3 character cards in PNG or JSON, older Pygmalion JSON cards, and V3 CHARX files, with solo greetings and keyword-triggered lore. Embedded SillyTavern lore can use per-entry scan depth, whole-word and case-sensitive matches, secondary keyword rules, and recursion filters.
