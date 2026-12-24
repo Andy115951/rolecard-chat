@@ -152,6 +152,7 @@ internal fun ConversationOverflowMenu(
     actions: List<ConversationMenuAction>,
     showLabel: Boolean = false,
     actionModifier: Modifier = Modifier,
+    about: AboutAction? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -170,7 +171,7 @@ internal fun ConversationOverflowMenu(
                 TavernIcon(TavernSymbol.More)
             }
         }
-        ConversationActionsDropdown(expanded, enabled, actions) { expanded = false }
+        ConversationActionsDropdown(expanded, enabled, actions, about) { expanded = false }
     }
 }
 
@@ -179,6 +180,7 @@ private fun ConversationActionsDropdown(
     expanded: Boolean,
     enabled: Boolean,
     actions: List<ConversationMenuAction>,
+    about: AboutAction? = null,
     dismiss: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
@@ -191,6 +193,24 @@ private fun ConversationActionsDropdown(
                     dismiss()
                     action.select()
                 },
+            )
+        }
+        if (about != null) {
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            DropdownMenuItem(
+                text = {
+                    Column(Modifier.padding(vertical = 4.dp)) {
+                        Text(about.title)
+                        Text(
+                            about.version.summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                trailingIcon = { TavernIcon(TavernSymbol.ChevronNext, 17.dp) },
+                enabled = enabled,
+                onClick = { dismiss(); about.open() },
             )
         }
     }

@@ -306,6 +306,9 @@ import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.ConversationActionsMenu
 import app.nicecard.tavern.ui.ConversationMenuAction
 import app.nicecard.tavern.ui.ConversationOverflowMenu
+import app.nicecard.tavern.ui.AboutAction
+import app.nicecard.tavern.ui.AppVersion
+import app.nicecard.tavern.ui.VersionDetails
 import app.nicecard.tavern.ui.NewChatActions
 import app.nicecard.tavern.ui.ChatGroupFilter
 import app.nicecard.tavern.ui.ChatGroupLabels
@@ -743,6 +746,29 @@ private fun TavernWindow(
             add(ConversationMenuAction(tr("Start from a template", "从模板开聊")) { templatesOpen = true })
         }
     }
+    var aboutOpen by remember { mutableStateOf(false) }
+    val version = remember {
+        val name = System.getProperty("rolecard.version") ?: return@remember null
+        val build = System.getProperty("rolecard.build") ?: return@remember null
+        AppVersion(name, build)
+    }
+    val about = version?.let { AboutAction(tr("About RoleCard Tavern", "关于罗卡"), it) { aboutOpen = true } }
+    if (aboutOpen && about != null) {
+        AlertDialog(
+            onDismissRequest = { aboutOpen = false },
+            modifier = Modifier.dialogEntrance(),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            title = { Text(about.title) },
+            text = { VersionDetails(about.version, tr("Version", "版本号"), tr("Build", "构建号")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    aboutOpen = false
+                    copy("RoleCard Tavern · macOS ${about.version.name} (build ${about.version.build})")
+                }) { Text(tr("Copy version info", "复制版本信息")) }
+            },
+            dismissButton = { TextButton(onClick = { aboutOpen = false }) { Text(tr("Close", "关闭")) } },
+        )
+    }
     val listActions = buildList {
         if (recentMigratedChats.isNotEmpty()) add(ConversationMenuAction(recentMigratedChatsTitle) { recentMigratedChatsOpen = true })
         add(ConversationMenuAction(tr("Saved world books", "已保存的世界书")) { savedWorldBooksOpen = true })
@@ -798,6 +824,7 @@ private fun TavernWindow(
                             description = tr("More chat actions", "更多会话操作"),
                             enabled = interactive,
                             actions = listActions,
+                            about = about,
                             actionModifier = Modifier.size(36.dp),
                         )
                     }
