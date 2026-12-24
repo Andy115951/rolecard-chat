@@ -384,8 +384,12 @@ class ChatHistoryTest {
         }
     }
 
+    // Compose Desktop delivers global snapshot notifications on the Swing event thread.
+    // Render on that thread as well so a state change cannot race the next layout or assertion.
+    private fun runReadingScene(block: () -> Unit) = runBlocking(Dispatchers.Main.immediate) { block() }
+
     @Test
-    fun replyHeightChangesKeepTheReadingPositionDuringStreamingAndInOlderReplies() {
+    fun replyHeightChangesKeepTheReadingPositionDuringStreamingAndInOlderReplies() = runReadingScene {
         val list = LazyListState(firstVisibleItemIndex = 1, firstVisibleItemScrollOffset = 650)
         var replyHeight by mutableStateOf(2_400)
         var streaming by mutableStateOf(true)
@@ -452,7 +456,7 @@ class ChatHistoryTest {
     }
 
     @Test
-    fun theNextGroupSpeakerDoesNotPullTheReaderOutOfThePreviousReply() {
+    fun theNextGroupSpeakerDoesNotPullTheReaderOutOfThePreviousReply() = runReadingScene {
         checkGroupReadingHandoff(nextSpeakerInitialHeight = 48)
         checkGroupReadingHandoff(nextSpeakerInitialHeight = 1_400)
     }
@@ -503,7 +507,7 @@ class ChatHistoryTest {
     }
 
     @Test
-    fun restoringAnOlderReplyKeepsItsSavedOffsetUntilTheReaderMoves() {
+    fun restoringAnOlderReplyKeepsItsSavedOffsetUntilTheReaderMoves() = runReadingScene {
         val list = LazyListState(firstVisibleItemIndex = 2, firstVisibleItemScrollOffset = 650)
         var historicalHeight by mutableStateOf(2_400)
         val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
@@ -540,7 +544,7 @@ class ChatHistoryTest {
     }
 
     @Test
-    fun preservesReadingWhileRepliesGenerateAndFollowsNewlySentMessages() {
+    fun preservesReadingWhileRepliesGenerateAndFollowsNewlySentMessages() = runReadingScene {
         val list = LazyListState(firstVisibleItemIndex = 20)
         var partial by mutableStateOf<String?>(null)
         var messageCount by mutableStateOf(50)
