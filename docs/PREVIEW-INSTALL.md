@@ -2,14 +2,16 @@
 
 English | [简体中文](PREVIEW-INSTALL.zh-CN.md)
 
-If you downloaded a ZIP from a build run, extract it first. Keep the installer and its `.sha256` file together. On a computer with `shasum`, verify the download from that folder with `shasum -a 256 -c ./*.sha256`. Look for `OK`.
+Sign in to GitHub and open a recent [successful main build](https://github.com/Andy115951/rolecard-chat/actions/workflows/verify-previews.yml?query=branch%3Amain+event%3Apush+is%3Asuccess). In **Artifacts**, choose the ZIP starting with `rolecard-android-test-` or `rolecard-macos-arm64-test-`. Test files expire after 14 days. If a download has expired, check for a newer successful build. [GitHub download instructions](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/downloading-workflow-artifacts)
+
+Extract the ZIP. Keep the installer and its `.sha256` file together. On a computer with `shasum`, verify the download from that folder with `shasum -a 256 -c ./*.sha256`. Look for `OK`.
 
 ## Android
 
-On Android 8.0 or later, download the release APK, open it from your downloads, and follow the system installation prompt. [Android preview releases](https://github.com/Andy115951/rolecard-chat/releases)
+On Android 8.0 or later, open the extracted APK and follow the installation prompt.
 
-Updates signed with the public preview key can be installed over an existing public preview while keeping local chats and settings. CI test APKs use temporary signing keys. When switching from a differently signed build, export and verify a library backup first. Android requires uninstalling the old build in that case, which removes its local data. Restore the backup and set up your model connection again after installing the preview. [Android app signing](https://developer.android.com/studio/publish/app-signing)
+**Already using RoleCard Tavern?** Each test build uses a temporary signing key. Android cannot install it over a build signed with a different key. Uninstalling deletes local chats and settings. Keep your current app until you have exported a full library backup and verified that it can be restored. After switching builds, restore the backup and set up your model connection again. [Android app signing](https://developer.android.com/studio/publish/app-signing)
 
 ## Mac
 
-On an Apple silicon Mac, open the test DMG and drag RoleCard Tavern to Applications. If macOS blocks the test build, use a notarized installer when one is available. [Development test builds](https://github.com/Andy115951/rolecard-chat/actions/workflows/verify-previews.yml)
+On an Apple silicon Mac, open the DMG and drag RoleCard Tavern to Applications. The test build is not notarized. If macOS blocks it, wait for a notarized installer.
