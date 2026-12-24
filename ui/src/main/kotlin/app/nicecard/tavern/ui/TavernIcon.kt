@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal enum class TavernSymbol { More, Settings, Filter, ArrowUp, Stop, Back, Search, Refresh, Continue, Close, Plus, ChevronDown, ChevronPrevious, ChevronNext, ArrowDown,
-    Book, Bookmark, Person, Sliders, Check, Layers, Message,
+    Book, Bookmark, Person, Sliders, Check, Layers, Message, Import, Export, Group, Pin, Edit, Archive, Lock, Info, Paste, Link,
 }
 
 @Composable
@@ -72,6 +72,77 @@ internal fun TavernIcon(symbol: TavernSymbol, edge: Dp = 22.dp) {
                     line(2, y, 12, y + 5)
                     line(12, y + 5, 22, y)
                 }
+            }
+            TavernSymbol.Group -> {
+                drawCircle(color, 3.6f * unit, Offset(9 * unit, 7 * unit), style = Stroke(2 * unit))
+                drawArc(color, 180f, 180f, false, Offset(2 * unit, 15 * unit), Size(14 * unit, 9 * unit),
+                    style = Stroke(2 * unit, cap = StrokeCap.Round))
+                drawArc(color, -70f, 140f, false, Offset(12 * unit, 4 * unit), Size(7 * unit, 7 * unit),
+                    style = Stroke(2 * unit, cap = StrokeCap.Round))
+                drawArc(color, -70f, 70f, false, Offset(11 * unit, 15 * unit), Size(11 * unit, 9 * unit),
+                    style = Stroke(2 * unit, cap = StrokeCap.Round))
+            }
+            TavernSymbol.Edit -> {
+                line(4, 16, 16, 4)
+                line(16, 4, 20, 8)
+                line(20, 8, 8, 20)
+                line(8, 20, 3, 21)
+                line(3, 21, 4, 16)
+                line(13, 7, 17, 11)
+            }
+            TavernSymbol.Pin -> {
+                line(7, 4, 17, 4)
+                line(9, 4, 8, 11)
+                line(15, 4, 16, 11)
+                line(8, 11, 5, 15)
+                line(16, 11, 19, 15)
+                line(5, 15, 19, 15)
+                line(12, 15, 12, 21)
+            }
+            TavernSymbol.Archive -> {
+                drawRoundRect(color, Offset(3 * unit, 4 * unit), Size(18 * unit, 5 * unit),
+                    CornerRadius(unit), style = Stroke(2 * unit))
+                line(5, 9, 5, 20)
+                line(19, 9, 19, 20)
+                line(5, 20, 19, 20)
+                line(10, 13, 14, 13)
+            }
+            TavernSymbol.Lock -> {
+                drawRoundRect(color, Offset(4 * unit, 10 * unit), Size(16 * unit, 11 * unit),
+                    CornerRadius(2 * unit), style = Stroke(2 * unit))
+                drawArc(color, 180f, 180f, false, Offset(7 * unit, 3 * unit), Size(10 * unit, 12 * unit),
+                    style = Stroke(2 * unit, cap = StrokeCap.Round))
+                line(12, 15, 12, 17)
+            }
+            TavernSymbol.Info -> {
+                drawCircle(color, 9 * unit, center, style = Stroke(2 * unit))
+                drawCircle(color, 1.2f * unit, Offset(12 * unit, 8 * unit))
+                line(12, 12, 12, 16)
+            }
+            TavernSymbol.Paste -> {
+                drawRoundRect(color, Offset(5 * unit, 5 * unit), Size(14 * unit, 16 * unit),
+                    CornerRadius(2 * unit), style = Stroke(2 * unit))
+                drawRoundRect(color, Offset(8 * unit, 3 * unit), Size(8 * unit, 5 * unit), CornerRadius(unit))
+                line(9, 13, 15, 13)
+                line(9, 17, 13, 17)
+            }
+            TavernSymbol.Link -> rotate(-45f) {
+                for (x in listOf(1, 14)) {
+                    drawRoundRect(color, Offset(x * unit, 8 * unit), Size(9 * unit, 8 * unit),
+                        CornerRadius(4 * unit), style = Stroke(2 * unit))
+                }
+                line(7, 12, 17, 12)
+            }
+            TavernSymbol.Import, TavernSymbol.Export -> {
+                val down = symbol == TavernSymbol.Import
+                val tip = if (down) 14 else 3
+                val base = if (down) 9 else 8
+                line(12, 3, 12, 14)
+                line(7, base, 12, tip)
+                line(17, base, 12, tip)
+                line(3, 14, 3, 20)
+                line(3, 20, 21, 20)
+                line(21, 20, 21, 14)
             }
             TavernSymbol.Message -> {
                 drawRoundRect(color, Offset(3 * unit, 4 * unit), Size(18 * unit, 14 * unit),

@@ -207,6 +207,8 @@ internal data class ReplyCheckpoint(
 @Entity
 internal data class RestoredCardBatch(@PrimaryKey val id: String)
 
+internal data class HomeMessagePreview(val conversationId: String, val excerpt: String, val hasImage: Boolean)
+
 internal data class UntitledConversation(val id: String, val firstMessage: String?)
 
 @Dao
@@ -280,6 +282,21 @@ internal interface TavernDao {
 
     @Query("UPDATE Conversation SET title = :title WHERE id = :id AND isPlain = 1 AND title = ''")
     suspend fun namePlainChat(id: String, title: String)
+
+    // Seek to the last row of each visible chat via the existing conversationId index.
+    // Never materialize an image, a reply variant or an entire long message on the home screen.
+    @Query("""
+        SELECT c.id AS conversationId, substr(m.content, 1, 240) AS excerpt,
+               (m.image IS NOT NULL OR m.extraImages IS NOT NULL) AS hasImage
+        FROM Conversation AS c JOIN Message AS m ON m.id = (
+            SELECT id FROM Message WHERE conversationId = c.id ORDER BY id DESC LIMIT 1
+        )
+        WHERE c.id IN (:ids)
+    """)
+    suspend fun homePreviews(ids: List<String>): List<HomeMessagePreview>
+
+    @Query("SELECT chapterJson FROM Message WHERE conversationId = :id AND chapterJson IS NOT NULL ORDER BY id DESC LIMIT 1")
+    suspend fun latestChapter(id: String): String?
 
     @Query("SELECT * FROM Message WHERE conversationId = :id ORDER BY id")
     suspend fun messages(id: String): List<Message>

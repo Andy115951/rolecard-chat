@@ -1,8 +1,5 @@
 package app.nicecard.tavern
 
-import app.nicecard.tavern.ui.TavernIconButton
-import app.nicecard.tavern.ui.TavernSymbol
-import app.nicecard.tavern.ui.rememberCharacterPortrait
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipDescription
@@ -20,14 +17,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,7 +34,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
@@ -50,8 +43,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -60,13 +51,10 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -95,17 +83,14 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
@@ -114,6 +99,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.nicecard.tavern.ui.CharacterLibraryPage
+import app.nicecard.tavern.ui.LocalReadingSettings
+import app.nicecard.tavern.ui.TavernIconButton
+import app.nicecard.tavern.ui.TavernSymbol
+import app.nicecard.tavern.ui.rememberCharacterPortrait
 import app.nicecard.tavern.ui.ArchiveMoveSnackbar
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.DraftEditorLabels
@@ -142,9 +132,7 @@ import app.nicecard.tavern.ui.PausedReplyRound
 import app.nicecard.tavern.ui.PausedReplyRoundLabels
 import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.ui.ChatHeaderActions
-import app.nicecard.tavern.ui.ChatImportShortcut
 import app.nicecard.tavern.ui.MobileChatIdentity
-import app.nicecard.tavern.ui.ConversationSearchBar
 import app.nicecard.tavern.ui.TavernShapes
 import app.nicecard.tavern.ui.tavernColorScheme
 import app.nicecard.tavern.ui.ChatHistory
@@ -228,7 +216,6 @@ import app.nicecard.tavern.ui.screenEntrance
 import app.nicecard.tavern.ui.captureReadingPosition
 import app.nicecard.tavern.ui.keepReadingAfterDeletingMessages
 import app.nicecard.tavern.ui.RegisterChatFindShortcut
-import app.nicecard.tavern.ui.MessageSearchExcerpt
 import app.nicecard.tavern.ui.conversationMessageMatches
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.CharacterOpenings
@@ -236,7 +223,6 @@ import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.ChatModelPreviewLabels
 import app.nicecard.tavern.ui.ModelRecoveryDialog
-import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
 import app.nicecard.tavern.ui.ConnectionKeyPage
 import app.nicecard.tavern.ui.FirstConnectionProviders
@@ -282,20 +268,13 @@ import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.rememberConnectionFormValidation
 import app.nicecard.tavern.ui.rememberChatMessageMatches
-import app.nicecard.tavern.ui.ConversationActionsMenu
 import app.nicecard.tavern.ui.ConversationMenuAction
-import app.nicecard.tavern.ui.ConversationOverflowMenu
 import app.nicecard.tavern.ui.AboutAction
 import app.nicecard.tavern.ui.AppVersion
 import app.nicecard.tavern.ui.VersionDetails
-import app.nicecard.tavern.ui.NewChatActions
-import app.nicecard.tavern.ui.ChatGroupFilter
 import app.nicecard.tavern.ui.ChatGroupLabels
-import app.nicecard.tavern.ui.ChatGroupToolsDialog
 import app.nicecard.tavern.ui.MoveToChatGroupDialog
 import app.nicecard.tavern.ui.ConversationSearchMatchesDialog
-import app.nicecard.tavern.ui.ConversationSearchScopePicker
-import app.nicecard.tavern.ui.ReadingPositionPreview
 import app.nicecard.tavern.ui.rememberChatsWithReadingPositions
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
@@ -320,8 +299,6 @@ import app.nicecard.tavern.ui.rememberSpeakerLibrary
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.OpeningTemplateLabels
 import app.nicecard.tavern.ui.OpeningTemplateShortcuts
-import app.nicecard.tavern.ui.ResumeChatShortcut
-import app.nicecard.tavern.ui.chatToResume
 import app.nicecard.tavern.ui.OpeningTemplatesDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateLabels
@@ -346,9 +323,7 @@ import app.nicecard.tavern.ui.WorldInfoRuleLabels
 import app.nicecard.tavern.ui.WorldInfoSpeakerLabels
 import app.nicecard.tavern.ui.WorldInfoSettingsLabels
 import app.nicecard.tavern.ui.WorldInfoSourceLabels
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.DateFormat
 
@@ -380,15 +355,16 @@ class MainActivity : ComponentActivity() {
             val state by display.screen
             MaterialTheme(colorScheme = tavernColorScheme(), shapes = TavernShapes) {
                 MobileReadingSettings(reading, readingStore) { appearance ->
-                    val inChat = state.active != null && !state.showConnection && !state.restoringOpenChat
-                    val background = if (inChat) mobileReaderColors(appearance).background else MaterialTheme.colorScheme.background
+                    val readingSurface = !state.showConnection && !state.restoringOpenChat
+                    val background = if (readingSurface) mobileReaderColors(appearance).background else MaterialTheme.colorScheme.background
                     ReaderSystemBars(window, background)
                     Surface(color = background) {
                         Column(
                             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
+                            val maxWidth = if (readingSurface && state.active == null) 840.dp else 640.dp
+                            Box(Modifier.widthIn(max = maxWidth).fillMaxSize()) {
                                 CompositionLocalProvider(LocalTavernReduceMotion provides rememberAndroidReduceMotion()) {
                                     Tavern(state, display.replyText, tavern, findShortcut, pendingSharedDocument, appearance) {
                                         pendingSharedDocument = null
@@ -402,11 +378,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-            event.keyCode == KeyEvent.KEYCODE_F && event.hasModifiers(KeyEvent.META_CTRL_ON) && findShortcut.invoke()
+            keyCode == KeyEvent.KEYCODE_F && event.hasModifiers(KeyEvent.META_CTRL_ON) && findShortcut.invoke()
         ) return true
-        return super.dispatchKeyEvent(event)
+        return super.onKeyShortcut(keyCode, event)
     }
 
     override fun onStop() {
@@ -557,19 +533,16 @@ private fun Tavern(
     var exportPromptOverrides by rememberSaveable { mutableStateOf(false) }
     var exportDraft by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
-    var searchScope by rememberSaveable { mutableStateOf(ConversationSearchScope.All) }
-    var archivedOnly by rememberSaveable { mutableStateOf(false) }
-    var draftsOnly by rememberSaveable { mutableStateOf(false) }
-    var readingOnly by rememberSaveable { mutableStateOf(false) }
+    var homeFilters by rememberSaveable(stateSaver = HomeFilters.Saver) { mutableStateOf(HomeFilters()) }
+    val (searchScope, groupFilter, archivedOnly, draftsOnly, readingOnly) = homeFilters
     val readingIds = remember(state.conversations) { state.conversations.mapTo(mutableSetOf(), Conversation::id) }
     val readingChats = rememberChatsWithReadingPositions(
         readingIds, state.active?.conversation?.id, state.active?.readingPosition != null, tavern::chatsWithReadingPositions,
     )
-    var groupFilter by rememberSaveable { mutableStateOf<String?>(null) }
     val groups = remember(state.conversations) { conversationGroupNames(state.conversations.map(Conversation::chatGroup)) }
     val selectedGroup = groupFilter?.takeIf { it.isEmpty() || groups.any { group -> matchesConversationGroup(group, it) } }
     LaunchedEffect(groupFilter, selectedGroup, state.conversations.isNotEmpty()) {
-        if (state.conversations.isNotEmpty() && groupFilter != selectedGroup) groupFilter = selectedGroup
+        if (state.conversations.isNotEmpty() && groupFilter != selectedGroup) homeFilters = homeFilters.copy(group = selectedGroup)
     }
     val term = search.trim()
     val searching = term.isNotEmpty() || searchScope.bookmarkedOnly
@@ -585,6 +558,7 @@ private fun Tavern(
     val ids = remember(conversations) { conversations.map { it.id } }
     val results = conversationMessageMatches(term, searchScope, ids, conversations, tavern::findConversationMessages)
     val conversationList = key(term, searchScope, archivedOnly, selectedGroup, draftsOnly, readingOnly) { rememberLazyListState() }
+    val mobileHome = rememberMobileHomeState()
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     var recentMigratedChatsOpen by rememberSaveable { mutableStateOf(false) }
     var localBackupsOpen by rememberSaveable { mutableStateOf(false) }
@@ -604,7 +578,7 @@ private fun Tavern(
         }
     }
     fun showArchive(show: Boolean) {
-        archivedOnly = show
+        homeFilters = homeFilters.copy(archived = show)
         search = ""
     }
     val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -669,7 +643,7 @@ private fun Tavern(
         }
         createDocument.launch(exportDocument(mime, filename))
     }
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = mobileHome.snackbar
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val copyLabel = stringResource(R.string.app_name)
@@ -803,41 +777,36 @@ private fun Tavern(
                         export = { format, options, includeDraft -> export(active.conversation, format, options, includeDraft) },
                     )
                 }
-                else -> HomeScreen(
-                    state,
-                    archivedOnly,
-                    { showArchive(!archivedOnly) },
-                    search,
-                    { search = it },
-                    searchScope,
-                    { searchScope = it },
-                    selectedGroup,
-                    { groupFilter = it },
-                    draftsOnly,
-                    { draftsOnly = it },
-                    readingOnly,
-                    { readingOnly = it },
-                    readingChats,
-                    { showCreateCharacter = true },
-                    pickCard = { picker.launch(cardTypes) },
-                    pickHistory = { pickHistory() },
-                    copyVersion = copyMessage,
-                    openRecentMigratedChats = ({ recentMigratedChatsOpen = true }).takeIf { recentMigratedChats.isNotEmpty() },
-                    openLocalBackups = { localBackupsOpen = true },
-                    exportLibrary = exportLibrary,
-                    pickLibraryCard = { libraryPicker.launch(cardTypes) },
-                    pickLibraryHistory = { character -> pickHistory(character.source?.id, character.id) },
-                    exportLibraryCard = ::exportLibraryCard,
-                    tavern = tavern,
-                    groups = groups,
-                    listState = conversationList,
-                    scopedChats = scopedChats,
-                    conversations = conversations,
-                    results = results,
-                )
+                else -> MobileReaderTheme(appearance) {
+                    HomeScreen(
+                        state,
+                        mobileHome,
+                        homeFilters.copy(group = selectedGroup),
+                        { homeFilters = it },
+                        search,
+                        { search = it },
+                        readingChats,
+                        { showCreateCharacter = true },
+                        pickCard = { picker.launch(cardTypes) },
+                        pickHistory = { pickHistory() },
+                        copyVersion = copyMessage,
+                        openRecentMigratedChats = ({ recentMigratedChatsOpen = true }).takeIf { recentMigratedChats.isNotEmpty() },
+                        openLocalBackups = { localBackupsOpen = true },
+                        exportLibrary = exportLibrary,
+                        pickLibraryCard = { libraryPicker.launch(cardTypes) },
+                        pickLibraryHistory = { character -> pickHistory(character.source?.id, character.id) },
+                        exportLibraryCard = ::exportLibraryCard,
+                        tavern = tavern,
+                        groups = groups,
+                        listState = conversationList,
+                        conversations = conversations,
+                        results = results,
+                        findShortcut = findShortcut,
+                    )
+                }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        if (destination != "home") SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     state.modelRecovery?.takeIf { it.chatId == active?.conversation?.id }?.let { pending ->
         key(pending.chatId) {
@@ -1449,18 +1418,11 @@ private fun LibraryRestoreStatus(state: TavernState, tavern: TavernViewModel) {
 @Composable
 private fun HomeScreen(
     state: TavernState,
-    archivedOnly: Boolean,
-    toggleArchived: () -> Unit,
+    home: MobileHomeState,
+    filters: HomeFilters,
+    applyFilters: (HomeFilters) -> Unit,
     search: String,
     changeSearch: (String) -> Unit,
-    searchScope: ConversationSearchScope,
-    changeSearchScope: (ConversationSearchScope) -> Unit,
-    selectedGroup: String?,
-    changeGroupFilter: (String?) -> Unit,
-    draftsOnly: Boolean,
-    changeDraftFilter: (Boolean) -> Unit,
-    readingOnly: Boolean,
-    changeReadingFilter: (Boolean) -> Unit,
     readingChats: Set<String>,
     createCharacter: () -> Unit,
     pickCard: () -> Unit,
@@ -1475,16 +1437,17 @@ private fun HomeScreen(
     tavern: TavernViewModel,
     groups: List<String>,
     listState: LazyListState,
-    scopedChats: List<Conversation>,
     conversations: List<Conversation>,
     results: Result<Map<String, MessageSearchMatch<Long>>>?,
+    findShortcut: ChatFindShortcut,
 ) {
+    val (searchScope, selectedGroup, archivedOnly, draftsOnly, readingOnly) = filters
+    val display = home.display
     var renameId by rememberSaveable { mutableStateOf<String?>(null) }
     var matchesChatId by rememberSaveable { mutableStateOf<String?>(null) }
     var moveToGroupId by rememberSaveable { mutableStateOf<String?>(null) }
-    var groupToolsOpen by rememberSaveable { mutableStateOf(false) }
     val groupLabels = chatGroupLabels()
-    var characterLibraryOpen by rememberSaveable { mutableStateOf(false) }
+    var characterLibraryOpen by home.characterTab
     var savedWorldBooksOpen by rememberSaveable { mutableStateOf(false) }
     var newGroupOpen by rememberSaveable { mutableStateOf(false) }
     var freeSetupOpen by rememberSaveable { mutableStateOf(false) }
@@ -1502,8 +1465,6 @@ private fun HomeScreen(
     var batchArchiveDestination by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val interactive = state.canModifyChats
     val emptyHome = state.conversations.isEmpty()
-    val configuration = LocalConfiguration.current
-    val stackHomeActions = configuration.screenWidthDp < 600 && configuration.fontScale > 1.3f
     val hasLibraryItems = state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
         state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
         state.hasSavedOpeningTemplates
@@ -1516,21 +1477,6 @@ private fun HomeScreen(
     }
     val filtering = searching || selectedGroup != null || draftsOnly || readingOnly
     val canBatchArchive = results?.isSuccess == true && matching.any { it.isArchived == archivedOnly }
-    val resumeChat = remember(state.conversations, state.lastOpenedChatId) {
-        chatToResume(state.conversations, state.lastOpenedChatId, Conversation::id, Conversation::isArchived, Conversation::updatedAt)
-    }
-    val openingActions = buildList {
-        add(ConversationMenuAction(stringResource(R.string.set_up_free_chat)) {
-            tavern.chooseFreeOpeningSettings(null)
-            freeSetupOpen = true
-        })
-        add(ConversationMenuAction(stringResource(R.string.import_card), pickCard))
-        add(ConversationMenuAction(stringResource(R.string.new_group_chat), showNewGroup))
-        add(ConversationMenuAction(stringResource(R.string.create_character), createCharacter))
-        if (state.hasSavedOpeningTemplates) {
-            add(ConversationMenuAction(stringResource(R.string.start_from_opening_template)) { templatesOpen = true })
-        }
-    }
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
     val about = AboutAction(
         stringResource(R.string.about_app),
@@ -1551,348 +1497,185 @@ private fun HomeScreen(
             ) { Text(stringResource(R.string.copy_version_info)) }
         }
     }
-    val moreActions: @Composable () -> Unit = {
-        ConversationOverflowMenu(
-            description = stringResource(R.string.conversation_list_actions),
-            enabled = interactive,
-            showLabel = emptyHome,
-            about = about,
-            actions = buildList {
-                openRecentMigratedChats?.let {
-                    add(ConversationMenuAction(stringResource(R.string.library_restored_chats), it))
-                }
-                add(ConversationMenuAction(stringResource(R.string.saved_world_books)) { savedWorldBooksOpen = true })
-                if (!emptyHome || hasLibraryItems) add(ConversationMenuAction(stringResource(R.string.export_library)) {
-                    if (emptyHome) exportLibrary(LibraryExportRequest(libraryItemsOnly = true)) else libraryExportOpen = true
-                })
-                add(ConversationMenuAction(stringResource(R.string.local_backup_title), openLocalBackups))
-                if (canBatchArchive) add(ConversationMenuAction(
-                    stringResource(if (archivedOnly) R.string.restore_chats else R.string.archive_chats),
-                ) { batchArchiveDestination = !archivedOnly })
-            },
-        )
+    var panel by rememberSaveable { mutableStateOf<HomePanel?>(null) }
+    var managingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val closePanel = { panel = null }
+    val chooseModel = {
+        if (state.profiles.active == null) tavern.showConnection() else panel = HomePanel.Models
     }
-    val characters: @Composable () -> Unit = {
-        TextButton(
-            onClick = { characterLibraryOpen = true },
-            enabled = interactive,
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text(stringResource(R.string.character_library)) }
-    }
-    val importChat: @Composable () -> Unit = {
-        ChatImportShortcut(
-            label = stringResource(R.string.import_history),
-            supportedSources = stringResource(R.string.import_history_sources),
-            enabled = interactive,
-            open = pickHistory,
-        )
-    }
-    val startChat: @Composable (Modifier) -> Unit = { modifier ->
-        NewChatActions(
-            startLabel = stringResource(R.string.new_chat),
-            optionsLabel = stringResource(R.string.new_chat_options),
-            enabled = interactive,
-            start = tavern::startPlainChat,
-            actions = openingActions,
-            modifier = modifier,
-        )
-    }
-    val showPinnedTemplates = !filtering && !archivedOnly && state.openingTemplates.any(OpeningTemplateSummary::pinned)
-    val pinnedTemplates: @Composable () -> Unit = {
-        OpeningTemplateShortcuts(
-            templates = state.openingTemplates,
-            label = stringResource(R.string.pinned_opening_templates),
-            enabled = interactive && templateShortcut == null,
-            select = { templateShortcut = it },
-        )
-    }
-    val modelPicker: @Composable (Modifier) -> Unit = { modifier ->
-        DefaultModelPicker(
-            profiles = state.profiles,
-            settings = stringResource(R.string.model_settings),
-            current = stringResource(R.string.active_connection),
-            defaultLabel = stringResource(R.string.app_default_model),
-            shortSettings = stringResource(R.string.model_settings_short),
-            searchLabels = savedModelSearchLabels(),
-            enabled = interactive,
-            connectionName = { connectionName(it) },
-            select = tavern::selectDefaultModel,
-            openSettings = tavern::showConnection,
-            modifier = modifier,
-        )
-    }
-    Column(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!stackHomeActions) modelPicker(Modifier.widthIn(max = 112.dp))
-                if (!emptyHome) moreActions()
-            }
-            if (stackHomeActions) modelPicker(Modifier)
+    val defaultModel = HomeAction(
+        stringResource(R.string.app_default_model), TavernSymbol.Settings,
+        state.profiles.active?.model ?: stringResource(R.string.home_no_model), select = chooseModel,
+    )
+    val openingActions = buildList {
+        add(HomeAction(stringResource(R.string.home_direct), TavernSymbol.Message) { tavern.startPlainChat() })
+        add(defaultModel)
+        add(HomeAction(stringResource(R.string.home_choose_character), TavernSymbol.Person) { characterLibraryOpen = true })
+        add(HomeAction(stringResource(R.string.new_group_chat), TavernSymbol.Group, select = showNewGroup))
+        add(HomeAction(stringResource(R.string.set_up_free_chat), TavernSymbol.Sliders, startsSection = true) {
+            tavern.chooseFreeOpeningSettings(null)
+            freeSetupOpen = true
+        })
+        if (state.hasSavedOpeningTemplates) {
+            add(HomeAction(stringResource(R.string.start_from_opening_template), TavernSymbol.Layers) { templatesOpen = true })
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        LibraryRestoreStatus(state, tavern)
-        if (state.exporting) FileProgressLabel(
-            stringResource(R.string.export_in_progress), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
-        if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
-        state.replyChat?.let { chat ->
-            BackgroundReplyButton(
-                stringResource(R.string.background_reply, conversationTitle(chat.conversation)),
-                state.canSwitchChats,
-                { tavern.open(chat.conversation) },
-                Modifier.padding(horizontal = 12.dp),
+        add(HomeAction(stringResource(R.string.import_card), TavernSymbol.Import, select = pickCard))
+        add(HomeAction(stringResource(R.string.create_character), TavernSymbol.Plus, select = createCharacter))
+    }
+    val readingSettings = LocalReadingSettings.current
+    val commonActions = buildList {
+        add(HomeAction(stringResource(R.string.home_appearance), TavernSymbol.Sliders, startsSection = true) {
+            panel = HomePanel.Appearance
+        })
+        readingSettings?.let { add(HomeAction(it.title, TavernSymbol.Book, select = it.open)) }
+        add(defaultModel)
+        add(HomeAction(stringResource(R.string.saved_world_books), TavernSymbol.Layers) { savedWorldBooksOpen = true })
+        openRecentMigratedChats?.let {
+            add(HomeAction(stringResource(R.string.library_restored_chats), TavernSymbol.Import, startsSection = true, select = it))
+        }
+        if (!emptyHome || hasLibraryItems) {
+            add(HomeAction(
+                stringResource(R.string.export_library), TavernSymbol.Export, startsSection = openRecentMigratedChats == null,
+            ) {
+                if (emptyHome) exportLibrary(LibraryExportRequest(libraryItemsOnly = true)) else libraryExportOpen = true
+            })
+        }
+        add(HomeAction(stringResource(R.string.local_backup_title), TavernSymbol.Lock, select = openLocalBackups))
+    }
+    val showTemplates = !filtering && !archivedOnly && state.openingTemplates.any(OpeningTemplateSummary::pinned)
+    val filterCount = filters.count
+    val clearFilters = { applyFilters(HomeFilters()) }
+    val changeTab = {
+        characterLibraryOpen = !characterLibraryOpen
+    }
+    if (characterLibraryOpen) {
+        home.libraryState.SaveableStateProvider("characters") {
+            CharacterLibraryAction(tavern, state, pickLibraryCard, pickLibraryHistory, exportLibraryCard) { page ->
+                MobileCharacterLibrary(
+                    page, state, tavern, findShortcut, home,
+                    toChats = changeTab, group = showNewGroup, more = commonActions, about = about,
+                )
+            }
+        }
+    } else {
+        MobileHomeLayout(
+            characters = false, changeTab = changeTab, find = findShortcut, snackbar = home.snackbar,
+            query = search, changeQuery = changeSearch, searchLabel = stringResource(R.string.search_chats),
+            filterCount = filterCount, filter = { panel = HomePanel.Filter }, enabled = interactive,
+            import = { panel = HomePanel.Import }, more = { panel = HomePanel.More },
+            footer = {
+                ChatHomeFooter(
+                    state.profiles.active?.model, interactive, { chooseModel() },
+                    start = { tavern.startPlainChat() },
+                    options = { panel = HomePanel.Start },
+                )
+            },
+        ) { modifier, compact ->
+            MobileConversations(
+                state = state, tavern = tavern, list = listState, chats = matching,
+                display = display, portraits = home.portraits,
+                showCover = !compact && filterCount == 0 && !searching && results?.isSuccess == true,
+                reading = readingChats, readingOnly = readingOnly, archivedOnly = archivedOnly,
+                groupFilter = selectedGroup, matches = messageMatches,
+                status = {
+                    LibraryRestoreStatus(state, tavern)
+                    if (state.exporting) FileProgressLabel(
+                        stringResource(R.string.export_in_progress), Modifier.padding(vertical = 6.dp),
+                    )
+                    if (state.working || results == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    state.replyChat?.takeUnless { reply -> matching.any { it.id == reply.conversation.id } }?.let { chat ->
+                        BackgroundReplyButton(
+                            stringResource(R.string.background_reply, conversationTitle(chat.conversation)),
+                            state.canSwitchChats, { tavern.open(chat.conversation) }, Modifier,
+                        )
+                    }
+                    state.error?.takeUnless {
+                        it == R.string.error_paste_card || it == R.string.error_download_card || it == R.string.error_downloaded_card
+                    }?.let { InlineError(it, Modifier.padding(vertical = 8.dp)) }
+                    if (results?.isFailure == true) Text(
+                        stringResource(R.string.error_search_chats), color = MaterialTheme.colorScheme.error,
+                    )
+                    if (emptyHome && !filtering) {
+                        EmptyMobileHome(interactive, pickCard, compact)
+                    } else if (matching.isEmpty() && results?.isSuccess == true) {
+                        val emptyText = when {
+                            readingOnly && conversations.isEmpty() -> R.string.no_chats_to_resume
+                            draftsOnly && conversations.isEmpty() -> R.string.no_chats_with_drafts
+                            searchScope.bookmarkedOnly && term.isEmpty() -> R.string.no_chats_with_bookmarks
+                            selectedGroup != null && !searching -> R.string.no_chats_for_group
+                            conversations.isNotEmpty() || selectedGroup != null -> R.string.no_matching_chats
+                            archivedOnly -> R.string.no_archived_chats
+                            else -> R.string.no_recent_chats
+                        }
+                        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+                            Text(stringResource(emptyText), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (filterCount > 0) TextButton(onClick = clearFilters) {
+                                Text(stringResource(R.string.home_clear_filters))
+                            }
+                        }
+                    }
+                },
+                templates = if (!showTemplates) null else ({
+                    OpeningTemplateShortcuts(
+                        templates = state.openingTemplates, label = stringResource(R.string.pinned_opening_templates),
+                        enabled = interactive && templateShortcut == null, select = { templateShortcut = it },
+                    )
+                }),
+                open = { chat ->
+                    val hit = messageMatches[chat.id]
+                    tavern.open(chat, hit?.messageIndex, term.takeIf { hit != null }, bookmarkedOnly = searchScope.bookmarkedOnly)
+                },
+                manage = { chat -> managingId = chat.id; panel = HomePanel.ManageChat },
+                modifier = modifier,
             )
         }
-        state.error?.takeUnless {
-            it == R.string.error_paste_card || it == R.string.error_download_card || it == R.string.error_downloaded_card
-        }?.let {
-            InlineError(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+    }
+    when (panel) {
+        HomePanel.More -> HomeActionSheet(
+            stringResource(R.string.conversation_list_actions),
+            commonActions + if (canBatchArchive) listOf(HomeAction(
+                stringResource(if (archivedOnly) R.string.restore_chats else R.string.archive_chats), TavernSymbol.Archive,
+            ) { batchArchiveDestination = !archivedOnly }) else emptyList(),
+            closePanel, about,
+            hint = stringResource(R.string.home_long_press).takeUnless { emptyHome },
+        )
+        HomePanel.Appearance -> HomeDisplaySheet(
+            display, back = { panel = if (characterLibraryOpen) null else HomePanel.More }, close = closePanel,
+        )
+        HomePanel.Start -> HomeActionSheet(stringResource(R.string.new_chat_options), openingActions, closePanel)
+        HomePanel.Models -> DefaultHomeModelSheet(
+            state.profiles, interactive, savedModelSearchLabels(), { connectionName(it) },
+            tavern::selectDefaultModel, tavern::showConnection, closePanel,
+        )
+        HomePanel.Import -> HomeImportSheet(closePanel, pickHistory)
+        HomePanel.Filter -> HomeChatFilters(
+            filters, state, tavern, groups, groupLabels, readingChats,
+            apply = applyFilters, close = closePanel,
+        )
+        HomePanel.ManageChat -> {
+            val chat = matching.firstOrNull { it.id == managingId }
+            if (chat == null) {
+                LaunchedEffect(Unit) { closePanel() }
+            } else HomeActionSheet(
+                conversationTitle(chat),
+                buildList {
+                    if (messageMatches[chat.id] != null) {
+                        val label = if (searchScope.bookmarkedOnly && term.isEmpty()) R.string.bookmarked_messages
+                            else R.string.view_conversation_matches
+                        add(HomeAction(stringResource(label), TavernSymbol.Search) { matchesChatId = chat.id })
+                    }
+                    add(HomeAction(stringResource(chatOptionLabel(ChatOption.Rename, chat)), TavernSymbol.Edit) { renameId = chat.id })
+                    add(HomeAction(groupLabels.move, TavernSymbol.Layers) { moveToGroupId = chat.id })
+                    add(HomeAction(stringResource(chatOptionLabel(ChatOption.TogglePin, chat)), TavernSymbol.Pin) {
+                        tavern.setPinned(!chat.isPinned, chat)
+                    })
+                    add(HomeAction(stringResource(chatOptionLabel(ChatOption.ToggleArchive, chat)), TavernSymbol.Archive) {
+                        tavern.setArchived(!chat.isArchived, chat)
+                    })
+                }, closePanel,
+            )
         }
-        if (emptyHome) {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-            ) {
-                Image(painterResource(R.drawable.ic_nicecard), contentDescription = null, Modifier.size(72.dp))
-                Text(
-                    stringResource(R.string.empty_title),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif),
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    stringResource(R.string.empty_hint),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                Column(
-                    Modifier.widthIn(max = 320.dp).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    startChat(Modifier.fillMaxWidth())
-                    OutlinedButton(
-                        onClick = pickCard,
-                        enabled = interactive,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) { Text(stringResource(R.string.import_card)) }
-                }
-                importChat()
-                characters()
-                if (showPinnedTemplates) pinnedTemplates()
-                moreActions()
-            }
-        } else {
-            val compactHeight = configuration.screenHeightDp.dp < CompactChatHeight
-            val actions: @Composable (Modifier) -> Unit = { modifier ->
-                Column(modifier.fillMaxWidth()) {
-                    if (stackHomeActions) {
-                        startChat(Modifier.fillMaxWidth())
-                        characters()
-                    } else {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            startChat(Modifier.weight(1f))
-                            characters()
-                        }
-                    }
-                    importChat()
-                }
-            }
-            if (!compactHeight) actions(Modifier.padding(horizontal = 24.dp).padding(top = 8.dp))
-            LazyColumn(
-                Modifier.weight(1f).padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
-                state = listState,
-            ) {
-                if (compactHeight) item { actions(Modifier) }
-                if (!filtering && !archivedOnly && resumeChat != null &&
-                    resumeChat.id != matching.firstOrNull()?.id && resumeChat.id != state.replyChat?.conversation?.id
-                ) {
-                    item(key = "resume-chat") {
-                        ResumeChatShortcut(
-                            stringResource(R.string.resume_recent_chat), conversationTitle(resumeChat), state.canSwitchChats,
-                            open = { tavern.open(resumeChat) },
-                        )
-                    }
-                }
-                if (showPinnedTemplates) {
-                    item(key = "pinned-opening-templates") { pinnedTemplates() }
-                }
-                item(key = "search-and-filters") {
-                    val filters = listOf(searchScope != ConversationSearchScope.All, selectedGroup != null, archivedOnly, draftsOnly, readingOnly).count { it }
-                    ConversationSearchBar(
-                        query = search,
-                        changeQuery = changeSearch,
-                        searchLabel = stringResource(R.string.search_chats),
-                        clearLabel = stringResource(R.string.clear_search),
-                        filterLabel = if (filters == 0) stringResource(R.string.conversation_filters)
-                            else stringResource(R.string.conversation_filters_active, filters),
-                        selectedCount = filters,
-                    ) {
-                        ConversationSearchScopePicker(
-                            scope = searchScope,
-                            hasQuery = term.isNotEmpty(),
-                            label = stringResource(R.string.chat_search_scope),
-                            name = {
-                                stringResource(when (it) {
-                                    ConversationSearchScope.All -> R.string.chat_search_scope_all
-                                    ConversationSearchScope.Titles -> R.string.chat_search_scope_titles
-                                    ConversationSearchScope.Messages -> R.string.chat_search_scope_messages
-                                    ConversationSearchScope.Bookmarks -> R.string.chat_search_scope_bookmarks
-                                })
-                            },
-                            enabled = state.canSwitchChats,
-                            choose = changeSearchScope,
-                        )
-                        ChatGroupFilter(selectedGroup, groupLabels, interactive) { groupToolsOpen = true }
-                        if (archivedOnly || state.conversations.any { it.isArchived }) FilterChip(
-                            selected = archivedOnly,
-                            onClick = toggleArchived,
-                            label = { Text(stringResource(R.string.view_archived)) },
-                            enabled = state.canSwitchChats,
-                        )
-                        if (draftsOnly || scopedChats.any { it.id in state.draftChats }) FilterChip(
-                            selected = draftsOnly,
-                            onClick = { changeDraftFilter(!draftsOnly) },
-                            label = { Text(stringResource(R.string.chats_with_drafts)) },
-                            enabled = state.canSwitchChats,
-                        )
-                        if (readingOnly || scopedChats.any { it.id in readingChats }) FilterChip(
-                            selected = readingOnly,
-                            onClick = { changeReadingFilter(!readingOnly) },
-                            label = { Text(stringResource(R.string.chats_to_resume)) },
-                            enabled = state.canSwitchChats,
-                        )
-                    }
-                }
-                if (results == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                if (results?.isFailure == true) item {
-                    Text(stringResource(R.string.error_search_chats), color = MaterialTheme.colorScheme.error)
-                }
-                if (matching.isEmpty() && results?.isSuccess == true) item {
-                    val emptyText = when {
-                        readingOnly && conversations.isEmpty() -> R.string.no_chats_to_resume
-                        draftsOnly && conversations.isEmpty() -> R.string.no_chats_with_drafts
-                        searchScope.bookmarkedOnly && term.isEmpty() -> R.string.no_chats_with_bookmarks
-                        selectedGroup != null && !searching -> R.string.no_chats_for_group
-                        conversations.isNotEmpty() || selectedGroup != null -> R.string.no_matching_chats
-                        archivedOnly -> R.string.no_archived_chats
-                        else -> R.string.no_recent_chats
-                    }
-                    Text(
-                        stringResource(emptyText),
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                items(matching, key = { it.id }) { recent ->
-                    val messageMatch = messageMatches[recent.id]
-                    val title = conversationTitle(recent)
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f)
-                                    .clickable(
-                                        enabled = state.canSwitchChats,
-                                        role = Role.Button,
-                                        onClick = {
-                                            tavern.open(
-                                                recent, messageMatch?.messageIndex, search.trim().takeIf { messageMatch != null },
-                                                bookmarkedOnly = searchScope.bookmarkedOnly,
-                                            )
-                                        },
-                                    )
-                                    .padding(start = 16.dp, top = 16.dp, bottom = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Avatar(title, tavern.cardFile(recent))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    if (recent.id in state.draftChats) Text(
-                                        stringResource(R.string.chats_with_drafts),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    if (!readingOnly && recent.id in readingChats) Text(
-                                        stringResource(R.string.chat_has_reading_position),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    if (messageMatch != null) {
-                                        MessageSearchExcerpt(messageMatch, emptyExcerpt = stringResource(R.string.bookmarked_picture_message))
-                                    } else if (readingOnly) {
-                                        val active = state.active?.takeIf { it.conversation.id == recent.id }
-                                        ReadingPositionPreview(
-                                            recent.updatedAt, active?.readingPosition?.messageKey,
-                                            stringResource(R.string.bookmarked_picture_message),
-                                        ) { tavern.readingPositionExcerpt(recent.id) }
-                                    }
-                                    if (selectedGroup == null) recent.chatGroup?.let { group ->
-                                        Text(
-                                            groupLabels.entry(group),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
-                                    Text(
-                                        when {
-                                            recent.isArchived && !archivedOnly -> stringResource(R.string.archived_activity, activity)
-                                            recent.isPinned -> stringResource(R.string.pinned_activity, activity)
-                                            else -> activity
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            ConversationActionsMenu(
-                                description = stringResource(R.string.conversation_actions, title),
-                                enabled = interactive,
-                                label = { stringResource(chatOptionLabel(it, recent)) },
-                                onRename = { renameId = recent.id },
-                                groupLabel = groupLabels.move,
-                                onMoveToGroup = { moveToGroupId = recent.id },
-                                onTogglePin = { tavern.setPinned(!recent.isPinned, recent) },
-                                onToggleArchive = { tavern.setArchived(!recent.isArchived, recent) },
-                                matchingMessages = messageMatch?.let {
-                                    val label = if (searchScope.bookmarkedOnly && term.isEmpty()) R.string.bookmarked_messages
-                                    else R.string.view_conversation_matches
-                                    ConversationMenuAction(stringResource(label)) { matchesChatId = recent.id }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        null -> Unit
     }
     matchesChatId?.let { id ->
         conversations.firstOrNull { it.id == id && searching }?.let { chat ->
@@ -1946,7 +1729,7 @@ private fun HomeScreen(
             loading = if (results == null) stringResource(R.string.searching_chats) else null,
         )
     }
-    if (libraryExportOpen) MobileReaderTheme(ReaderAppearance.System) {
+    if (libraryExportOpen) {
         val fallback = stringResource(R.string.plain_chat)
         LibraryExportDialog(
             chats = remember(state.conversations, fallback) {
@@ -2139,11 +1922,6 @@ private fun HomeScreen(
             close = closeGroup,
         )
     }
-    if (characterLibraryOpen) {
-        CharacterLibraryAction(tavern, state, pickLibraryCard, pickLibraryHistory, exportLibraryCard) {
-            characterLibraryOpen = false
-        }
-    }
     if (savedWorldBooksOpen) SavedWorldBookDialog(
         world = null,
         attachedNames = emptyList(),
@@ -2166,25 +1944,6 @@ private fun HomeScreen(
         close = { savedWorldBooksOpen = false },
         closeLabel = stringResource(R.string.close_models),
     )
-    if (groupToolsOpen) {
-        val fallback = stringResource(R.string.plain_chat)
-        ChatGroupToolsDialog(
-            chats = remember(state.conversations, fallback) {
-                state.conversations.map {
-                    ChatSelectionItem(it.id, it.title.ifBlank { fallback }, it.updatedAt, it.isArchived, it.chatGroup)
-                }
-            },
-            groups = groups,
-            selected = selectedGroup,
-            labels = groupLabels,
-            busy = state.working,
-            error = state.error?.takeIf { it == R.string.error_chat_group }?.let { stringResource(it) },
-            select = changeGroupFilter,
-            move = { ids, value, done -> tavern.moveToGroup(ids.toSet(), value, done) },
-            change = tavern::changeGroup,
-            close = { groupToolsOpen = false },
-        )
-    }
     state.conversations.firstOrNull { it.id == moveToGroupId }?.let { conversation ->
         MoveToChatGroupDialog(
             initial = conversation.chatGroup,
@@ -2343,7 +2102,7 @@ private fun CharacterLibraryAction(
     importCard: () -> Unit,
     importHistory: (LibraryCharacter<Conversation>) -> Unit,
     exportCard: (LibraryCharacter<Conversation>) -> Unit,
-    close: () -> Unit,
+    page: @Composable (CharacterLibraryPage<Conversation>) -> Unit,
 ) {
     val context = LocalContext.current
     var portraitCardId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -2401,10 +2160,7 @@ private fun CharacterLibraryAction(
         addedCardIds = state.lastAddedCharacterIds,
         transferNotice = (state.cardImport as? CardImportStatus.Complete)?.let {
             stringResource(R.string.library_card_import_result, it.added, it.duplicates, it.failed)
-        } ?: state.notice?.takeIf {
-            it == R.string.character_saved || it == R.string.card_exported || it == R.string.character_portrait_saved
-        }
-            ?.let { stringResource(it) },
+        },
         transferError = state.error?.takeIf {
             it == R.string.error_import_library_card || it == R.string.error_export_library_card ||
                 it == R.string.error_save_character || it == R.string.error_character_portrait ||
@@ -2477,12 +2233,14 @@ private fun CharacterLibraryAction(
                 setDefault = tavern::setDefaultUserRole,
             )
         },
-        close = close,
+        // The page stays selected when previewing a card or returning from its chat.
+        close = {},
+        page = page,
     )
 }
 
 @Composable
-private fun conversationTitle(conversation: Conversation): String =
+internal fun conversationTitle(conversation: Conversation): String =
     conversation.title.ifBlank { stringResource(R.string.plain_chat) }
 
 @Composable

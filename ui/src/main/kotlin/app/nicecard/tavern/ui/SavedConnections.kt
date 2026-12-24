@@ -88,7 +88,7 @@ private fun matchingSavedModels(
 }
 
 @Composable
-private fun SavedModelMenu(
+internal fun SavedModelMenu(
     open: Boolean,
     models: List<ModelConnection>,
     enabled: Boolean,

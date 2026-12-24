@@ -174,8 +174,6 @@
     <string name="rename_chat">Rename chat</string>
     <string name="pin_chat">Pin chat</string>
     <string name="unpin_chat">Unpin chat</string>
-    <string name="pinned_activity">Pinned · %1$s</string>
-    <string name="archived_activity">Archived · %1$s</string>
     <string name="chat_pinned">Chat pinned.</string>
     <string name="chat_unpinned">Chat unpinned.</string>
     <string name="world_book_settings">Book settings</string>
@@ -639,7 +637,6 @@
     <string name="create_and_chat">Create and chat</string>
     <string name="error_character_create">Couldn’t save the character. Try again.</string>
     <string name="model_settings">Model connection</string>
-    <string name="model_settings_short">Models</string>
     <string name="chat_connection_settings">Model connection for this chat</string>
     <string name="change_model_connection">Change model connection</string>
     <string name="fix_model_connection">Fix model connection</string>
@@ -914,7 +911,6 @@
     <string name="chat_settings">Chat settings</string>
     <string name="chat_import_export">Import and export</string>
     <string name="import_history">Import chats</string>
-    <string name="import_history_sources">Chatbox, SillyTavern, RoleCard backups</string>
     <string name="chat_model_short">Model</string>
     <string name="model_only_this_chat">Only for this chat</string>
     <string name="model_set_default">Set as default model</string>
@@ -1347,4 +1343,39 @@
     <string name="conversation_filters_active">Filters (%1$d)</string>
     <string name="model_hosted_providers">Hosted providers</string>
     <string name="model_own_endpoint">Your own endpoint</string>
+
+    <string name="home_chats">Chats</string>
+    <string name="home_brand">RoleCard</string>
+    <string name="home_import_role">Import cards</string>
+    <string name="home_import_short">Import</string>
+    <string name="home_new_character">New character</string>
+    <string name="home_choose_character">Choose a character</string>
+    <string name="home_recent">Recently chatted</string>
+    <string name="home_group_chat">Group chat</string>
+    <string name="home_recent_only">With one-on-one chats</string>
+    <string name="home_role_card">View %1$s’s character card</string>
+    <string name="home_story_cover">Story cover</string>
+    <string name="home_summaries">Show message previews</string>
+    <string name="home_appearance">Chat list display</string>
+    <string name="home_summary_hint">Show the latest message under each chat title.</string>
+    <string name="home_cover_hint">Feature the last illustrated chat above the list when it won’t displace a pinned chat.</string>
+    <string name="home_clear_filters">Clear filters</string>
+    <string name="home_yesterday">Yesterday</string>
+    <string name="home_archived">Archived</string>
+    <string name="home_pinned">Pinned</string>
+    <string name="home_pick_files">Choose files</string>
+    <string name="home_import_explanation">Preview the contents before importing.</string>
+    <string name="home_source_chatbox">Chat history from ZIP backups</string>
+    <string name="home_source_tavern">Individual or group JSONL chats and account ZIP backups</string>
+    <string name="home_source_rolecard">RoleCard backups</string>
+    <string name="home_source_rolecard_detail">A conversation or library ZIP</string>
+    <string name="home_card_formats">PNG, JSON or CHARX</string>
+    <string name="home_direct">Start a free chat</string>
+    <string name="home_long_press">Touch and hold a chat for more actions.</string>
+    <string name="home_manage_models">Manage connections</string>
+    <string name="home_no_model">Choose a model</string>
+    <string name="home_hide_search">Close search</string>
+    <string name="home_progress">Replying…</string>
+    <string name="home_manage_card">Manage card</string>
+    <string name="home_card_actions">More character actions</string>
 </resources>

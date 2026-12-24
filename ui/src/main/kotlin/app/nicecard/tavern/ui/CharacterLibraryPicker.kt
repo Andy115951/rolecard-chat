@@ -110,6 +110,41 @@ internal data class CharacterLibraryLabels(
     val cancel: String,
 )
 
+// The full-page library uses the same transfer, editing and history actions as the desktop picker.
+internal class CharacterLibraryPage<T : Any>(
+    val labels: CharacterLibraryLabels,
+    val result: Result<List<LibraryCharacter<T>>>?,
+    val enabled: Boolean,
+    val search: String,
+    val changeSearch: (String) -> Unit,
+    val filters: CharacterFilters,
+    val changeFilters: (CharacterFilters) -> Unit,
+    val showingAdded: Boolean,
+    val showAdded: (() -> Unit)?,
+    val showAll: () -> Unit,
+    val notice: String?,
+    val error: String?,
+    val create: () -> Unit,
+    val importFiles: () -> Unit,
+    val paste: () -> Unit,
+    val importLink: () -> Unit,
+    val roles: () -> Unit,
+    val details: (LibraryCharacter<T>) -> Unit,
+    val actions: (LibraryCharacter<T>) -> CharacterFileActions,
+)
+
+internal class CharacterFileActions(
+    val resume: ConversationMenuAction?,
+    val start: ConversationMenuAction,
+    val setup: ConversationMenuAction,
+    val history: ConversationMenuAction?,
+    val details: ConversationMenuAction,
+    val favorite: ConversationMenuAction?,
+    val manage: List<ConversationMenuAction>,
+    val transfer: List<ConversationMenuAction>,
+    val remove: ConversationMenuAction?,
+)
+
 @Composable
 internal fun <T : Any> CharacterLibraryPicker(
     labels: CharacterLibraryLabels,
@@ -151,6 +186,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     remove: suspend (String) -> Unit,
     manageRoles: @Composable (onBack: () -> Unit) -> Unit,
     close: () -> Unit,
+    page: (@Composable (CharacterLibraryPage<T>) -> Unit)? = null,
     historyViewport: Modifier = Modifier,
     historyDialogProperties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
 ) {
@@ -164,6 +200,108 @@ internal fun <T : Any> CharacterLibraryPicker(
     val addedScroll = key(addedViewIds) { rememberLazyListState() }
     var importMenuOpen by remember { mutableStateOf(false) }
     var linkingCard by remember { mutableStateOf(false) }
+    var chatHistoryKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var viewingKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var managingRoles by rememberSaveable { mutableStateOf(false) }
+    var worldInfoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var submittedAtRevision by rememberSaveable { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
+    var removals by remember { mutableIntStateOf(0) }
+    var removing by remember { mutableStateOf(false) }
+    var removalFailed by remember { mutableStateOf(false) }
+    var pendingRemoval by remember { mutableStateOf<LibraryCharacter<T>?>(null) }
+    val result by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision, removals) {
+        // Keep the visible grid and its scroll position while a favorite or portrait is updated.
+        if (page == null) value = null
+        value = try {
+            Result.success(load())
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            Result.failure(failure)
+        }
+    }
+
+    val shownAddedIds = remember(addedViewIds) { addedViewIds?.toSet() }
+    val showingAdded = shownAddedIds != null
+    val displayedCards = remember(result, shownAddedIds) {
+        if (shownAddedIds == null) result else result?.map { cards ->
+            cards.filter { it.saved && it.id in shownAddedIds }
+        }
+    }
+    val hasAddedCards = remember(result, addedCardIds) {
+        result?.getOrNull()?.any { it.saved && it.id in addedCardIds } == true
+    }
+    val dismissLibrary = { if (showingAdded) addedViewIds = null else close() }
+    fun fileActions(character: LibraryCharacter<T>): CharacterFileActions {
+        val saved = character.saved
+        val favoriteLabel = if (character.favorite) labels.removeFavorite else labels.addFavorite
+        return CharacterFileActions(
+            resume = character.source?.let { source ->
+                ConversationMenuAction(labels.resumeChat) { close(); openChat(source) }
+            },
+            start = ConversationMenuAction(infoLabels.startChat) { close(); select(character) },
+            setup = ConversationMenuAction(labels.setUpChat) { close(); setUpChat(character) },
+            history = if (character.sources.isEmpty()) null else ConversationMenuAction(labels.chatHistory) {
+                chatHistoryKey = character.libraryKey
+            },
+            details = ConversationMenuAction(infoLabels.action) { viewingKey = character.libraryKey },
+            favorite = if (!saved) null else ConversationMenuAction(favoriteLabel) {
+                setFavorite(character.id, !character.favorite)
+            },
+            manage = if (saved) listOf(
+                ConversationMenuAction(editLabels.title) {
+                    submittedAtRevision = null
+                    editingId = character.id
+                },
+                ConversationMenuAction(labels.worldInfo) { worldInfoId = character.id },
+                ConversationMenuAction(labels.setPortrait) { setPortrait(character) },
+            ) else listOf(
+                ConversationMenuAction(labels.saveCard) {
+                    removalFailed = false
+                    saveRecentCard(character)
+                },
+            ),
+            transfer = listOf(
+                ConversationMenuAction(labels.importHistory) {
+                    removalFailed = false
+                    importHistory(character, close)
+                },
+                ConversationMenuAction(labels.exportCard) { removalFailed = false; exportCard(character) },
+            ),
+            remove = if (!saved) null else ConversationMenuAction(labels.remove) { pendingRemoval = character },
+        )
+    }
+    if (page != null) {
+        page(
+            CharacterLibraryPage(
+                labels = labels,
+                result = displayedCards,
+                enabled = enabled && !removing,
+                search = if (showingAdded) addedSearch else search,
+                changeSearch = { if (showingAdded) addedSearch = it else search = it },
+                filters = if (showingAdded) addedFilters else filters,
+                changeFilters = { if (showingAdded) addedFilters = it else filters = it },
+                showingAdded = showingAdded,
+                showAdded = if (showingAdded || !hasAddedCards) null else ({
+                    addedSearch = ""
+                    addedFilters = CharacterFilters()
+                    addedViewIds = ArrayList(addedCardIds)
+                }),
+                showAll = { addedViewIds = null },
+                notice = if (importing) labels.importing else transferNotice.takeUnless { showingAdded },
+                error = if (removalFailed) labels.list.error else transferError,
+                create = { submittedAtRevision = null; creating = true },
+                importFiles = { removalFailed = false; importCard() },
+                paste = { removalFailed = false; pasteCard(close) },
+                importLink = { linkingCard = true },
+                roles = { managingRoles = true },
+                details = { viewingKey = it.libraryKey },
+                actions = ::fileActions,
+            ),
+        )
+    }
     if (linkingCard) {
         CardLinkDialog(
             labels = labels.cardLink,
@@ -175,15 +313,10 @@ internal fun <T : Any> CharacterLibraryPicker(
         )
         return
     }
-    var chatHistoryKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var viewingKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var creating by rememberSaveable { mutableStateOf(false) }
-    var managingRoles by rememberSaveable { mutableStateOf(false) }
     if (managingRoles) {
         manageRoles { managingRoles = false }
         return
     }
-    var worldInfoId by rememberSaveable { mutableStateOf<String?>(null) }
     val worldId = worldInfoId
     if (worldId != null) {
         key(worldId) {
@@ -200,8 +333,6 @@ internal fun <T : Any> CharacterLibraryPicker(
         return
     }
 
-    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
-    var submittedAtRevision by rememberSaveable { mutableStateOf<Int?>(null) }
     val savedId = editingId
     if (creating || savedId != null) {
         val closeEditor = {
@@ -252,21 +383,6 @@ internal fun <T : Any> CharacterLibraryPicker(
             },
         )
         return
-    }
-
-    val scope = rememberCoroutineScope()
-    var removals by remember { mutableIntStateOf(0) }
-    var removing by remember { mutableStateOf(false) }
-    var removalFailed by remember { mutableStateOf(false) }
-    var pendingRemoval by remember { mutableStateOf<LibraryCharacter<T>?>(null) }
-    val result by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision, removals) {
-        value = null
-        value = try {
-            Result.success(load())
-        } catch (failure: Exception) {
-            if (failure is CancellationException) throw failure
-            Result.failure(failure)
-        }
     }
 
     val historyKey = chatHistoryKey
@@ -330,18 +446,7 @@ internal fun <T : Any> CharacterLibraryPicker(
         return
     }
 
-    val shownAddedIds = remember(addedViewIds) { addedViewIds?.toSet() }
-    val showingAdded = shownAddedIds != null
-    val displayedCards = remember(result, shownAddedIds) {
-        if (shownAddedIds == null) result else result?.map { cards ->
-            cards.filter { it.saved && it.id in shownAddedIds }
-        }
-    }
-    val hasAddedCards = remember(result, addedCardIds) {
-        result?.getOrNull()?.any { it.saved && it.id in addedCardIds } == true
-    }
-    val dismissLibrary = { if (showingAdded) addedViewIds = null else close() }
-    AlertDialog(
+    if (page == null) AlertDialog(
         onDismissRequest = { if (!removing) dismissLibrary() },
         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -416,36 +521,7 @@ internal fun <T : Any> CharacterLibraryPicker(
                             },
                         ) { Text(labels.resumeChat, Modifier.clearAndSetSemantics {}) }
                     }
-                    CharacterFileMenu(
-                        title = labels.cardActions(character.name),
-                        labels = labels,
-                        enabled = enabled && !removing,
-                        detailsLabel = infoLabels.action,
-                        showDetails = { viewingKey = character.libraryKey },
-                        setUpChat = { close(); setUpChat(character) },
-                        showChatHistory = if (character.sources.isNotEmpty()) ({
-                            chatHistoryKey = character.libraryKey
-                        }) else null,
-                        importHistory = {
-                            removalFailed = false
-                            importHistory(character, close)
-                        },
-                        export = { removalFailed = false; exportCard(character) },
-                        editLabel = editLabels.title,
-                        edit = if (character.saved) ({
-                            submittedAtRevision = null
-                            editingId = character.id
-                        }) else null,
-                        save = if (character.saved) null else ({
-                            removalFailed = false
-                            saveRecentCard(character)
-                        }),
-                        favoriteLabel = if (character.favorite) labels.removeFavorite else labels.addFavorite,
-                        toggleFavorite = if (character.saved) ({ setFavorite(character.id, !character.favorite) }) else null,
-                        editWorldInfo = if (character.saved) ({ worldInfoId = character.id }) else null,
-                        setPortrait = if (character.saved) ({ setPortrait(character) }) else null,
-                        remove = if (character.saved) ({ pendingRemoval = character }) else null,
-                    )
+                    CharacterFileMenu(labels.cardActions(character.name), enabled && !removing, fileActions(character))
                 }
                 val error = if (removalFailed) labels.list.error else transferError
                 val feedback = error ?: transferNotice.takeUnless { showingAdded }
@@ -659,29 +735,11 @@ internal fun CharacterListHeading(title: String) {
     )
 }
 
-private val LibraryCharacter<*>.libraryKey: String
+internal val LibraryCharacter<*>.libraryKey: String
     get() = if (saved) "saved:$id" else "recent:$id"
 
 @Composable
-private fun CharacterFileMenu(
-    title: String,
-    labels: CharacterLibraryLabels,
-    enabled: Boolean,
-    detailsLabel: String,
-    showDetails: () -> Unit,
-    setUpChat: () -> Unit,
-    showChatHistory: (() -> Unit)?,
-    importHistory: () -> Unit,
-    export: () -> Unit,
-    editLabel: String,
-    edit: (() -> Unit)?,
-    editWorldInfo: (() -> Unit)?,
-    setPortrait: (() -> Unit)?,
-    save: (() -> Unit)?,
-    favoriteLabel: String,
-    toggleFavorite: (() -> Unit)?,
-    remove: (() -> Unit)?,
-) {
+private fun CharacterFileMenu(title: String, enabled: Boolean, actions: CharacterFileActions) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(
@@ -692,61 +750,16 @@ private fun CharacterFileMenu(
             Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(labels.setUpChat) },
-                enabled = enabled,
-                onClick = { open = false; setUpChat() },
-            )
-            if (toggleFavorite != null) DropdownMenuItem(
-                text = { Text(favoriteLabel) },
-                enabled = enabled,
-                onClick = { open = false; toggleFavorite() },
-            )
-            if (showChatHistory != null) DropdownMenuItem(
-                text = { Text(labels.chatHistory) },
-                enabled = enabled,
-                onClick = { open = false; showChatHistory() },
-            )
-            DropdownMenuItem(
-                text = { Text(detailsLabel) },
-                enabled = enabled,
-                onClick = { open = false; showDetails() },
-            )
-            if (edit != null) DropdownMenuItem(
-                text = { Text(editLabel) },
-                enabled = enabled,
-                onClick = { open = false; edit() },
-            )
-            if (editWorldInfo != null) DropdownMenuItem(
-                text = { Text(labels.worldInfo) },
-                enabled = enabled,
-                onClick = { open = false; editWorldInfo() },
-            )
-            if (setPortrait != null) DropdownMenuItem(
-                text = { Text(labels.setPortrait) },
-                enabled = enabled,
-                onClick = { open = false; setPortrait() },
-            )
-            if (save != null) DropdownMenuItem(
-                text = { Text(labels.saveCard) },
-                enabled = enabled,
-                onClick = { open = false; save() },
-            )
-            DropdownMenuItem(
-                text = { Text(labels.importHistory) },
-                enabled = enabled,
-                onClick = { open = false; importHistory() },
-            )
-            DropdownMenuItem(
-                text = { Text(labels.exportCard) },
-                enabled = enabled,
-                onClick = { open = false; export() },
-            )
-            if (remove != null) DropdownMenuItem(
-                text = { Text(labels.remove) },
-                enabled = enabled,
-                onClick = { open = false; remove() },
-            )
+            val items = with(actions) {
+                listOfNotNull(setup, favorite, history, details) + manage + transfer + listOfNotNull(remove)
+            }
+            items.forEach { action ->
+                DropdownMenuItem(
+                    text = { Text(action.title) },
+                    enabled = enabled,
+                    onClick = { open = false; action.select() },
+                )
+            }
         }
     }
 }

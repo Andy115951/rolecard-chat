@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ui.TavernIconButton
 import app.nicecard.tavern.ui.TavernSymbol
@@ -87,7 +88,7 @@ internal fun ChatSettingsBottomSheet(
                     Text(
                         title,
                         Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     TavernIconButton(TavernSymbol.Close, stringResource(R.string.close_models), { dismissThen(dismiss) }, !locked)
                 }

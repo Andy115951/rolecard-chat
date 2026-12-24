@@ -12,15 +12,19 @@ import app.nicecard.tavern.ui.avatarSampleSize
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-internal fun decodeCardPortrait(file: File): ImageBitmap? = when (CharacterCards.format(file)) {
-    CardFormat.Png -> decodeSampledPortrait { BitmapFactory.decodeFile(file.path, it) }
-    CardFormat.Charx -> file.inputStream().use { decodeCardPortrait(it.readBounded(CharacterCards.MAX_FILE_BYTES)) }
+internal fun decodeCardPortrait(file: File): ImageBitmap? = decodeCardPortrait(file, 256)
+
+internal fun decodeCardPortrait(file: File, edge: Int): ImageBitmap? = when (CharacterCards.format(file)) {
+    CardFormat.Png -> decodeSampledPortrait(edge) { BitmapFactory.decodeFile(file.path, it) }
+    CardFormat.Charx -> file.inputStream().use { decodeCardPortrait(it.readBounded(CharacterCards.MAX_FILE_BYTES), edge) }
     CardFormat.Json -> null
 }
 
-internal fun decodeCardPortrait(bytes: ByteArray): ImageBitmap? {
+internal fun decodeCardPortrait(bytes: ByteArray): ImageBitmap? = decodeCardPortrait(bytes, 256)
+
+internal fun decodeCardPortrait(bytes: ByteArray, edge: Int): ImageBitmap? {
     val portrait = CharacterCards.portrait(bytes) ?: return null
-    return decodeSampledPortrait { BitmapFactory.decodeByteArray(portrait, 0, portrait.size, it) }
+    return decodeSampledPortrait(edge) { BitmapFactory.decodeByteArray(portrait, 0, portrait.size, it) }
 }
 
 private fun decodeSampledPortrait(edge: Int = 256, decode: (BitmapFactory.Options) -> Bitmap?): ImageBitmap? {

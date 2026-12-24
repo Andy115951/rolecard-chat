@@ -5,7 +5,7 @@
     <string name="copy_version_info">复制版本信息</string>
     <string name="empty_title">聊点什么？</string>
     <string name="empty_hint">没有角色卡也可以直接聊天。</string>
-    <string name="new_chat">开始聊天</string>
+    <string name="new_chat">新对话</string>
     <string name="resume_recent_chat">继续聊天</string>
     <string name="new_chat_options">开聊选项</string>
     <string name="set_up_free_chat">设置自由聊天</string>
@@ -172,8 +172,6 @@
     <string name="rename_chat">重命名会话</string>
     <string name="pin_chat">置顶会话</string>
     <string name="unpin_chat">取消置顶</string>
-    <string name="pinned_activity">已置顶 · %1$s</string>
-    <string name="archived_activity">已归档 · %1$s</string>
     <string name="chat_pinned">会话已置顶。</string>
     <string name="chat_unpinned">已取消置顶。</string>
     <string name="world_book_settings">整本设置</string>
@@ -636,7 +634,6 @@
     <string name="create_and_chat">创建并聊天</string>
     <string name="error_character_create">无法保存角色，请重试。</string>
     <string name="model_settings">模型连接</string>
-    <string name="model_settings_short">模型</string>
     <string name="chat_connection_settings">此会话的模型连接</string>
     <string name="change_model_connection">更换模型连接</string>
     <string name="fix_model_connection">修复模型连接</string>
@@ -910,7 +907,6 @@
     <string name="chat_settings">会话设置</string>
     <string name="chat_import_export">导入与导出</string>
     <string name="import_history">导入聊天</string>
-    <string name="import_history_sources">Chatbox、SillyTavern、罗卡备份</string>
     <string name="chat_model_short">模型</string>
     <string name="model_only_this_chat">仅用于本会话</string>
     <string name="model_set_default">设为默认模型</string>
@@ -1341,4 +1337,39 @@
     <string name="conversation_filters_active">筛选（%1$d）</string>
     <string name="model_hosted_providers">在线供应商</string>
     <string name="model_own_endpoint">自建服务</string>
+
+    <string name="home_chats">会话</string>
+    <string name="home_brand">罗卡</string>
+    <string name="home_import_role">导入角色</string>
+    <string name="home_import_short">导入</string>
+    <string name="home_new_character">新建角色</string>
+    <string name="home_choose_character">选择角色</string>
+    <string name="home_recent">最近聊过</string>
+    <string name="home_group_chat">群聊</string>
+    <string name="home_recent_only">有单聊记录</string>
+    <string name="home_role_card">查看%1$s的角色卡</string>
+    <string name="home_story_cover">故事封面</string>
+    <string name="home_summaries">会话摘要</string>
+    <string name="home_appearance">会话显示</string>
+    <string name="home_summary_hint">在会话标题下方显示最新消息。</string>
+    <string name="home_cover_hint">将最近打开的有图角色会话放在列表上方，优先保留置顶顺序。</string>
+    <string name="home_clear_filters">清除筛选</string>
+    <string name="home_yesterday">昨天</string>
+    <string name="home_archived">已归档</string>
+    <string name="home_pinned">已置顶</string>
+    <string name="home_pick_files">选择文件</string>
+    <string name="home_import_explanation">选择文件后可以先预览，再决定导入哪些会话。</string>
+    <string name="home_source_chatbox">ZIP 备份中的聊天记录</string>
+    <string name="home_source_tavern">单聊或群聊 JSONL、账户 ZIP 备份</string>
+    <string name="home_source_rolecard">罗卡备份</string>
+    <string name="home_source_rolecard_detail">单个会话或整个资料库的 ZIP 备份</string>
+    <string name="home_card_formats">支持 PNG、JSON 或 CHARX</string>
+    <string name="home_direct">直接开始自由聊天</string>
+    <string name="home_long_press">长按会话可管理置顶、分组和归档。</string>
+    <string name="home_manage_models">管理模型连接</string>
+    <string name="home_no_model">选择模型</string>
+    <string name="home_hide_search">收起搜索</string>
+    <string name="home_progress">正在回复…</string>
+    <string name="home_manage_card">角色卡管理</string>
+    <string name="home_card_actions">更多角色操作</string>
 </resources>
