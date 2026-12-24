@@ -11,9 +11,9 @@
 
 ## 开始聊天
 
-1. 打开「模型连接」，选择供应商并填写自己的 API Key，或连接兼容的本机服务。
-2. 点「开始聊天」即可开聊，也可以先导入一张[示例角色卡](app/src/test/resources/moonlit-archive.json)。
-3. 想继续以前的会话，点「导入聊天或备份」，选择 SillyTavern JSONL 文件或兼容的 ZIP。
+1. 在 Android 的「会话」页点左下角的「选择模型」，在 Mac 上打开「模型连接」。选择供应商并填写自己的 API Key，或连接兼容的本机服务。
+2. 在 Android 点「新对话」，在 Mac 点「开始聊天」，就能自由聊天。想和角色聊，可以先在「角色库」导入[示例角色卡](app/src/test/resources/moonlit-archive.json)。
+3. 想继续以前的会话，点「导入聊天」，选择 SillyTavern JSONL 文件或兼容的 ZIP 备份。
 
 会话保存在本机。发消息时，应用会将本次请求的上下文发送到你选定的模型服务。会话备份不包含模型连接和凭据。
 

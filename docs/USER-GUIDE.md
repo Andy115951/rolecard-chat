@@ -16,9 +16,17 @@ Sign in to GitHub, open a successful main-branch or manually triggered **Verify 
 
 ## Check the installed version
 
-Open **More chat actions** (⋯) at the top of the chat list and choose **About RoleCard Tavern**. On an empty Android home screen, tap **More chat actions** below **Characters**.
+Open **More chat actions** (⋯) at the top of the chat list and choose **About RoleCard Tavern**. The same menu is available on Android even when the list is empty.
 
 The menu shows the version with the build number in parentheses. On Android the build number is `versionCode`. **Copy version info** copies only the app name, platform, version, and build number.
+
+## Android home and character library
+
+- **Chats**. Tap **Default model** at the bottom left to select or manage a connection. Tap **New chat** at the bottom right to start without a character, or use the arrow for more opening options. **Import chats → Choose files** accepts Chatbox, SillyTavern and RoleCard backups.
+- **Continue chat**. When the last chat you opened has artwork, tap its cover to resume. The chat appears only once. The regular list takes over during search, with filters, in short landscape windows, or when a cover would displace a pinned chat. In **⋯ → Chat list display**, switch off **Story cover** and **Show message previews** independently.
+- **Find and organize**. Tap the magnifying glass to search. Use **Filters** for search scope, groups, archives, drafts or reading progress. Tap **Apply** to update the list or go back to discard filter changes. Touch and hold a cover or chat row to rename, pin, move to a group or archive.
+- **Characters**. Tap a portrait to read the card, then choose **Start chat**. The **⋯** beside a name offers **Resume**, **Chat history** and **Set up new chat**. In **Manage card**, edit a saved card, set its portrait, update embedded world info or export the card. Search by name or tag and filter by one-on-one chat history, favorites or specific tags.
+- **Add a character**. Tap **Import cards** at the top or **New character** at the bottom. Scroll below the unfiltered gallery to resume a recent one-on-one or group chat, manage saved roles or start a group chat.
 
 ## First milestone
 
@@ -140,7 +148,7 @@ Choose **Chat settings → Characters and speakers → Edit character** to updat
 
 In a character chat, choose **Chat settings → Manage chat → New chat with this character** to reuse the card in a fresh conversation. Choose an opening if the card offers several. The earlier conversation and its draft remain available.
 
-Import a card from the home screen, or choose **Characters → Set up new chat** from a character’s menu, to preview the opening. Select **My role** to set a name and description for the new chat or choose a saved role. The preview changes as soon as you apply it. Choose an opening or **I’ll write the first message** to start with the card and an empty transcript. Selecting a saved character directly still uses the quick start flow.
+Import a card from the home screen, or choose **Characters → Set up new chat** from a character’s menu, to preview the opening. Select **My role** to set a name and description for the new chat or choose a saved role. The preview changes as soon as you apply it. Choose an opening or **I’ll write the first message** to start with the card and an empty transcript. On Android, tap a portrait to preview the card and choose **Start chat**. On Mac, selecting a saved character starts a chat directly.
 
 In that opening screen, **Saved world books** shows the selected books. Select up to nine standalone books and choose **Apply**. Choose **Test world books** in the picker to try the current selection before applying it. Back returns to the same selection and search. **Import JSON** accepts multiple SillyTavern world books at once. Successfully imported books are selected up to the opening’s limit, with one book per name. Changing the selection only affects this opening. These books apply from the first request. Use **Chat settings** to choose a model or generation preset. You can cancel the opening before creating a chat. Imported books remain in the library.
 
@@ -216,9 +224,9 @@ In **More character settings**, you can edit the card’s system prompt and repl
 
 Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat. Search by character name or by tags stored in the card. PNG portraits appear in the character library, card details, and chats. Cards without a readable portrait display an initial.
 
-Choose **Resume** beside a card to reopen its most recently active conversation, including its draft. To find an earlier conversation, open the card’s menu and choose **Chat history**. Search by title when more than one chat uses the card. Archived chats are labeled in the list.
+On Android choose **⋯ → Resume**, or on Mac choose **Resume** beside a card, to reopen its most recently active conversation, including its draft. To find an earlier conversation, open the card’s menu and choose **Chat history**. Search by title when more than one chat uses the card. Archived chats are labeled in the list.
 
-In **Characters**, choose **Create character** to write and save a card for later, or **Import cards → Import from files** to add PNG, JSON, or CHARX files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. Choose **View added cards** to review, organize, or start a chat with the new cards. **Back to all cards** restores the previous search and filters. The menu beside each character lets you export its card or open **Card details** to read the character settings and creator notes before starting a chat. In a character chat, open **Chat settings → Characters and speakers → Card details** to read them again.
+In **Characters**, choose **New character** (**Create character** on Mac) to write and save a card for later, or **Import cards → Import from files** to add PNG, JSON, or CHARX files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. Choose **View added cards** to review, organize, or start a chat with the new cards. **Back to all cards** restores the previous search and filters. The menu beside each character lets you export its card or open **Card details** to read the character settings and creator notes before starting a chat. In a character chat, open **Chat settings → Characters and speakers → Card details** to read them again.
 
 To import copied character card JSON, open **Characters → Import cards → Paste card JSON**. JSON copied with a Markdown code fence also works. For a direct HTTPS link to a PNG, JSON, or CHARX card, choose **Import from link**, then **Download and preview**. In the preview, open **Card details** to read the full description, creator notes, and card settings. **Save character to library** keeps the preview open with your chosen greeting, player role, and chat settings. Select **Start chat** to use them now or **Close** to leave the card in your library for later.
 
@@ -230,19 +238,19 @@ On Android, share a single PNG, JSON, or CHARX character card from your file man
 
 You can also share a direct HTTPS card link from your Android browser to **RoleCard Tavern**. Review or edit the prefilled address, then choose **Download and preview**.
 
-Choose **Save character to library** from a recent character’s menu, or from **Chat settings → Characters and speakers** in a character chat. Saved cards appear at the top of **Characters** and can start a conversation after the original chat is deleted. Use **Remove** in a saved character’s menu to remove that copy.
+Choose **Save character to library** from a recent character’s menu (under **Manage card** on Android), or from **Chat settings → Characters and speakers** in a character chat. Saved cards appear at the top of **Characters** and can start a conversation after the original chat is deleted. Use **Remove** in a saved character’s menu to remove that copy.
 
 Choose **Favorite character** in a saved card’s menu to put it at the top of the character list. Choose **Remove from favorites** to undo it. A full library backup carries favorites for cards added during restore. Existing copies keep their local favorite status.
 
-Open a saved card’s menu in **Characters** and choose **Edit character**. The changes apply to the saved card, its exports, and new conversations started from it. Existing conversations keep their own card settings and history.
+Open a saved card’s menu in **Characters**. Choose **Manage card → Edit character** on Android or **Edit character** on Mac. The changes apply to the saved card, its exports, and new conversations started from it. Existing conversations keep their own card settings and history.
 
 Open **More character settings → Tags** when creating or editing a character. Enter one tag per line. Search for these tags in **Characters** and review them in **Card details**. Clearing the field removes all tags from that copy of the card. Tags travel with card exports and backups.
 
-Open **Filter cards** to show favorites or select one or more tags. Each result must have every selected tag and match any search text you enter. **Clear filters** keeps that text. The same filters are available when choosing library cards for a group or speaker list. Changing the filters keeps the characters you've already selected.
+Open **Filters** (**Filter cards** on Mac) to show favorites or select one or more tags. Each result must have every selected tag and match any search text you enter. **Clear filters** keeps that text. The same filters are available when choosing library cards for a group or speaker list. Changing the filters keeps the characters you've already selected.
 
 Choose **Card world info** in the same menu to add, edit, disable, or remove embedded entries before starting a chat. New chats and card exports use the saved rules.
 
-Choose **Set portrait** in the menu of a saved character and select a PNG or JPEG up to 12 MB. The portrait appears in the library and in new chats started with that card. JSON cards with a portrait export as PNG, while PNG and CHARX cards keep their format. The portrait also travels in conversation and library backups.
+Choose **Set portrait** in the menu of a saved character (under **Manage card** on Android) and select a PNG or JPEG up to 12 MB. The portrait appears in the library and in new chats started with that card. JSON cards with a portrait export as PNG, while PNG and CHARX cards keep their format. The portrait also travels in conversation and library backups.
 
 Finished replies display headings, emphasis, lists, quotes, and code. Select a passage to copy it, open **Message actions → Copy message** to copy the original text, or use **Copy code** on a code block. Select an HTTP or HTTPS Markdown link to review its address, then choose **Open link** to open it. Images use their text labels.
 
@@ -250,15 +258,15 @@ Choose **Message actions → Translate message**, pick a language, and select **
 
 Choose **New chat** for a free chat. Open the arrow beside it for **New chat options**, including a character card import, character creation, and group chat. Use **Characters** to find a saved card and **More chat actions** for backups and bulk archive actions. **Import chats** stays visible on the chat list and accepts Chatbox, SillyTavern, and RoleCard backups. An empty chat list also offers **Import character card**.
 
-Choose **Continue chat** on the home screen to reopen the named conversation at its saved reading position with your draft. It remembers the last regular conversation you opened on this device, even if you only read it. When that conversation is unavailable, the shortcut shows the regular conversation with the most recent activity.
+Choose **Continue chat** on the home screen to reopen the named conversation at its saved reading position with your draft. When available, this shortcut uses the last regular conversation you opened on this device, even if you only read it. When that conversation is unavailable, the shortcut shows the regular conversation with the most recent activity.
 
-Search the conversation list by title or message text. Use **Search in** to choose **Chat titles**, **Message text**, **Titles and messages**, or **Bookmarked messages**. Bookmark search looks through the text of saved bookmarks. Jumping from a bookmark result keeps the previous and next match controls on bookmarked messages. A message result opens at its newest match. To open an older match, choose **View matching messages** from that conversation’s menu and select a snippet. A title-only result opens the chat at its saved reading position. Search from the main list to include archived chats. They are marked and grouped after regular results. Open **Archived** to limit the search to archived chats. Free chats use a short excerpt of the first message you send as their default title.
+Search the conversation list by title or message text. Use **Search in** (under **Filters** on Android) to choose **Chat titles**, **Message text**, **Titles and messages**, or **Bookmarked messages**. Bookmark search looks through the text of saved bookmarks. Jumping from a bookmark result keeps the previous and next match controls on bookmarked messages. A message result opens at its newest match. To open an older match, choose **View matching messages** from that conversation’s menu and select a snippet. A title-only result opens the chat at its saved reading position. Search from the main list to include archived chats. They are marked and grouped after regular results. Open **Archived** to limit the search to archived chats. Free chats use a short excerpt of the first message you send as their default title.
 
 Open a conversation and use **Back** on Android or **Chats** in a narrow Mac window to return to the same place in the list. If you opened it from search, the query and matches stay available. Changing the query or a filter takes you to the start of the new list.
 
-Open the **⋯** menu beside a chat to rename, pin, unpin, or archive it directly from the list. Pinning keeps the conversation above your other chats. The menu also works in search results and offers **Move to chats** for archived conversations.
+Touch and hold a chat on Android or open the **⋯** menu beside it on Mac to rename, pin, unpin, or archive it directly from the list. Pinning keeps the conversation above your other chats. The menu also works in search results and offers **Move to chats** for archived conversations.
 
-Choose **⋯ → Move to group** to organize a conversation by story or project. Select an existing group or type a new name and save it. To remove the assignment, choose **No group**. Once a group exists, **Chat groups** filters the list and message search, including in **Archived**. Story branches inherit their source chat's group. Full and selected-chat library ZIPs preserve groups using library format version 8.
+Choose **Move to group** in the chat menu to organize a conversation by story or project. Select an existing group or type a new name and save it. To remove the assignment, choose **No group**. Once a group exists, **Chat groups** filters the list and message search, including in **Archived**. Story branches inherit their source chat's group. Full and selected-chat library ZIPs preserve groups using library format version 8.
 
 In **Chat groups → Move chats to group**, select multiple conversations by title, including archived chats, then choose an existing group, create one, or choose **No group**. Use **Manage groups** to rename a group or remove it. Removing a group moves its conversations to **No group** and keeps their history and drafts.
 
@@ -266,7 +274,7 @@ Select the magnifying glass at the top of a conversation to search message text.
 
 To find a character’s turns, turn on **By speaker** in the same search and enter part of their displayed name. This also finds picture-only messages and works with **Bookmarks only**. Selecting a result takes you to that speaker’s message.
 
-In the chat list, tap **Bookmarked messages** under the search field to browse chats with bookmarks. Select a chat to jump to its newest bookmark. Its **⋯ → Bookmarked messages** menu opens all bookmarks in that chat. Type a keyword to narrow the list.
+In the chat list, tap **Filters → Bookmarked messages → Apply** on Android or **Bookmarked messages** under the search field on Mac to browse chats with bookmarks. Select a chat to jump to its newest bookmark. Its **⋯ → Bookmarked messages** menu opens all bookmarks in that chat. Type a keyword to narrow the list.
 
 Open **Chat settings → Bookmarked messages** to search bookmarks by text or speaker. Select a result to jump to the message and highlight matching text. In **Add to memory**, check individual messages or choose **Select all results**. The review button counts selections across searches, and the list shows how many selected messages are outside the current results. Cancel the preview to return to the same search and selection. Saving returns you to the bookmark list and clears the selection.
 

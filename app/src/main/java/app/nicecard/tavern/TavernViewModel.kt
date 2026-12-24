@@ -1524,6 +1524,16 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         storage.findConversationMessages(ids, term, bookmarkedOnly)
     }
 
+    suspend fun homePreviews(ids: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
+        storage.dao.homePreviews(ids).mapNotNull { row ->
+            readingMessageExcerpt(row.excerpt, row.hasImage)?.let { row.conversationId to it }
+        }.toMap()
+    }
+
+    suspend fun latestChapterTitle(id: String): String? = withContext(Dispatchers.IO) {
+        storage.dao.latestChapter(id)?.let { decodeChatChapter(it).title }
+    }
+
     suspend fun readingPositionExcerpt(id: String): String? = withContext(Dispatchers.IO) {
         val position = storage.loadReadingPosition(id) ?: return@withContext null
         val message = storage.dao.readingMessage(id, position.messageKey) ?: return@withContext null

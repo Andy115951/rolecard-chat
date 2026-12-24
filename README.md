@@ -11,9 +11,9 @@ RoleCard Tavern is a local-first character chat app for Android and Apple silico
 
 ## Start chatting
 
-1. Open **Model connection** and choose a provider. Enter your own API key or connect to a compatible local server.
-2. Select **New chat** to start right away, or import a [sample character card](app/src/test/resources/moonlit-archive.json).
-3. To continue an existing conversation, select **Import chat or backup** and choose a SillyTavern JSONL file or a compatible ZIP.
+1. On Android, tap **Choose a model** at the bottom of **Chats**. On Mac, open **Model connection**. Choose a provider and enter your own API key or connect to a compatible local server.
+2. Choose **New chat** to chat without a card, or open **Characters** and import a [sample character card](app/src/test/resources/moonlit-archive.json).
+3. To resume an existing conversation, choose **Import chats** and select a SillyTavern JSONL file or a compatible ZIP backup.
 
 Chats stay on your device. When you send a message, the app sends the context for that request to the model service you chose. Chat backups omit model connections and credentials.
 

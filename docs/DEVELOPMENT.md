@@ -42,6 +42,12 @@ Check light and dark chats, a 320 dp screen with 200% text, and a group with con
 
 Check that the settings sheet reflects the active chat. Open a book, filter entries, run a trial, edit a result and return. Preserve the draft and list position, and ask before discarding unsaved edits. Capture the Android screens and a complete macOS preview window using fictional data when reviewing shared UI changes.
 
+## Android home and character library review
+
+- Use fictional data to check an empty list, a free chat, an illustrated chat, pins, drafts, and archived chats. A featured ID must never appear again in the list. A missing image must allow opening the chat. Disable message previews and the story cover, then restart and verify both choices.
+- Search, filter and scroll in each tab, switch tabs and return from a chat. Canceling a filter change preserves the results. Applying it preserves the search text. Check long-press chat actions, card details, resume, new chat, imports and card management.
+- Check light and dark themes, 320 dp width at 200% font size, landscape and the open keyboard. Scroll a long list and check thumbnail loading and bounded preview reads near the viewport. After changing shared card actions, also check the Mac library entry point and chat window.
+
 ## First chat and imported chat acceptance
 
 Use a clean Android installation and a fresh macOS preview profile with a fictional connection and chat data. For a card-free first chat, count taps or clicks and interrupting dialogs from opening the app to sending the first message. Then regenerate, switch between two reply versions, and select another saved model. On macOS, first-time setup stays in the main chat window. Check that the local address and model ID are editable, that going back or cancelling preserves the draft, and that Save and send resumes the first message. Record the counts for each stage separately and check that world books and prompt controls are discoverable from the chat menu.
